@@ -867,12 +867,66 @@ function genFloor(g){
     visited:false,cleared:false,locked:false,bossRoom:false}));
   const byCell={};
   for(const r of rooms)byCell[kk(r.gx,r.gy)]=r;
+  // 妖王房/守将房必须是死路：优先从"只有一个邻居"的房间（叶子房）里挑离入口最远的，
+  // 这样天然只有一扇门，不会出现玩家从背后绕进 Boss 房、或 BOSS 战中途从第二扇门跑掉的情况
+  const startRoom=rooms[0];
+  const nbCount=(r)=>{
+    let n=0;
+    if(byCell[kk(r.gx+1,r.gy)])n++;
+    if(byCell[kk(r.gx-1,r.gy)])n++;
+    if(byCell[kk(r.gx,r.gy+1)])n++;
+    if(byCell[kk(r.gx,r.gy-1)])n++;
+    return n;
+  };
+  let far=null,fd=-1;
+  for(const r of rooms){
+    if(r===startRoom||nbCount(r)!==1)continue;
+    const d=dist(r,startRoom);
+    if(d>fd){fd=d;far=r}
+  }
+  if(!far){
+    // 极端情况：整张图没有死路房（例如房间连成一圈），退回"邻居最少且离入口最远"
+    let best=99;
+    for(const r of rooms){
+      if(r===startRoom)continue;
+      const nb=nbCount(r),d=dist(r,startRoom);
+      if(nb<best||(nb===best&&d>fd)){best=nb;fd=d;far=r}
+    }
+  }
   const doors=[];
+  const allConnected=(rs,ds,from)=>{
+    const seen=new Set([from]);const q=[from];
+    while(q.length){
+      const r=q.pop();
+      for(const d of ds){
+        const o=d.a===r?d.b:(d.b===r?d.a:null);
+        if(!o||seen.has(o))continue;
+        seen.add(o);q.push(o);
+      }
+    }
+    return seen.size===rs.length;
+  };
   for(const r of rooms){
     const right=byCell[kk(r.gx+1,r.gy)];
     if(right)doors.push({x:r.gx*CELL_W+CELL_W-WALL,y:r.gy*CELL_H+CELL_H/2-DOOR/2,w:WALL*2,h:DOOR,a:r,b:right});
     const down=byCell[kk(r.gx,r.gy+1)];
     if(down)doors.push({x:r.gx*CELL_W+CELL_W/2-DOOR/2,y:r.gy*CELL_H+CELL_H-WALL,w:DOOR,h:WALL*2,a:r,b:down});
+  }
+  // Boss 房只留一扇门：叶子房天然满足；万一退到了多邻居房间，就删掉多余的门（删完必须仍连通）
+  if(far){
+    const mine=doors.filter(d=>d.a===far||d.b===far);
+    if(mine.length>1){
+      mine.sort((m,n)=>{
+        const o1=m.a===far?m.b:m.a,o2=n.a===far?n.b:n.a;
+        return dist(o1,startRoom)-dist(o2,startRoom);
+      });
+      for(let i=1;i<mine.length;i++){
+        const idx=doors.indexOf(mine[i]);
+        if(idx<0)continue;
+        doors.splice(idx,1);
+        if(!allConnected(rooms,doors,startRoom))doors.splice(idx,0,mine[i]);
+      }
+    }
   }
   g.rooms=rooms;
   g.doors=doors;
@@ -882,8 +936,6 @@ function genFloor(g){
   start.visited=true;start.cleared=true;start.isStart=true;
   g.player.x=start.cx;g.player.y=start.cy;
   g.curRoom=start;
-  let far=rooms[0],fd=0;
-  for(const r of rooms){const d=dist(r,start);if(d>fd){fd=d;far=r}}
   far.bossRoom=true;
   if(isBoss){
     spawnBoss(g,far.cx,far.cy,far);
