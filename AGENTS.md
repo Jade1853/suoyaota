@@ -58,6 +58,19 @@ git push
 3. `git add <文件>` → `git rebase --continue`
 4. **绝不 `git push -f`**：那会抹掉别人的工作，而且很难恢复
 
+## 推送不通怎么办（本机特有，2026-12-03 记）
+
+本机有三条特殊设置，已经配好，**别去动、也别"优化"**：
+
+- `github.com` 在 `C:\Windows\System32\drivers\etc\hosts` 里写死了解析（本机 DNS 被污染，正常解析会拿到一个连不上的地址）
+- `http.sslBackend = openssl`（schannel 在这台机器上握不上手，报 `schannel: failed to receive handshake`）
+- 凭据走 Git 自带的 GCM，第一次推送在浏览器点一次授权，之后免密
+
+看到 `代理隧道 502` / `Failed to connect to github.com:443` / `Recv failure: Connection was reset` 时，**先分清是谁在报错**：
+
+- **你跑在沙箱里**（DSH、容器、任何受限终端）：那条命令根本没有外网，502 是沙箱出口代理在拒绝，跟 GitHub、跟这台机器的配置都没关系。**别重试、别改配置、别换 IP**。commit 完就停手，告诉用户：「两个提交已经在本地了，请你在自己的 PowerShell 里 `git push` 一下」。
+- **用户自己的终端报的**：再看 `git config --get-regexp proxy`；没有代理配置就按上面三条检查 hosts 和 `sslBackend`。
+
 ## 红线
 
 1. 不提交密钥、密码、访问令牌
