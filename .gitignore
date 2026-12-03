@@ -1,0 +1,13 @@
+﻿备份/
+归档/
+.codeartsdoer/
+.impeccable/
+.workbuddy/
+.arts/
+.security/
+__crop_*.png
+__shot_*.png
+__test_cast.html
+Thumbs.db
+node_modules/
+*.log
