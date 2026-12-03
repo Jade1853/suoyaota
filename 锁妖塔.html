@@ -75,7 +75,7 @@ const FLOORS=9;
 const BIG_BOSS_FLOORS=[3,6,9];
 const BIG_BOSS_HP={3:750,6:1300,9:2100};
 const BIG_BOSS_NAMES={3:'妖王·血瞳',6:'妖王·玄鳞',9:'妖祖·九幽'};
-const GUARD_NAMES={bone:'白骨大将',fox:'九尾妖狐',tree:'千年树妖',evil:'邪修头领'};
+const GUARD_NAMES={bone:'白骨大将',fox:'九尾妖狐',tree:'千年树妖',evil:'邪修头领',stone:'山岳石魈',ghost:'摄魂阴魂',talisman:'五雷符主'};
 
 // ===== 参悟功法系统 =====
 // 境界表：圆满题数、单题消耗悟道、修炼灵石基础消耗
@@ -219,7 +219,10 @@ const ASSETS_RAW={menuBg:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA8AAAAKA
 heroCastDown:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABQCAMAAACeYYN3AAAAwFBMVEUcJhVWaFwlV1ETKRNokont6ueRn5hSTCv72aMoYlAlRzDllFZSMQugjl9omYcuQTijXzBNeGWfdU/KbzhmjHphg3xxdYbLekXhuYqptcIudIOuxbO9zMuXrJpCVCz8zm85jJK11cMlNySHORI8gHQAAAAKFwgRJRcuZVgpWU0ROCwRGA0wOC9QhHglKyT9yY8VRDgRNzAyamQ0bGEoKBMYIhZMVVASKyEuRzZJS0Y5dmktV1FTiXdJeW0ZVUl2h3rTCBfBAAAAQHRSTlPg4uey2v3l+f+2rf//+bPm/7j//7zn//////+w8q6y//+raf/TANHQztPU6O3R7f/T5OjY9ef12tH50Oay1NLNYKXFaAAABEBJREFUeNrV2NmSqzYQANCWhFm82zNz5+buWdxaWMxuDAb//1+lmbzaM4ArlYqeqHL1cUstJCE4PNjgXwYAxGOABIHTgeJwwNXuAYB+xEg+Avh5FAWbwp8K+FFwDjZ5ADgVKM6OXwRngGkA0t/7vi9ZICcCQQBPn91FEb2XwvvA9khtkctJgAgQnAXFQ+5LMWkQFzDbH4+fZ/liWhcO0aLvwdFdTBzEQyDdN6CYCMg8kH08VdKfBNhSImy3ewLemQn3AekjOvn21QEf4QxjgT8OSE2slttVgYA5HOZjgIqmkaWYFPvPx72QTsz9YEwGFC+t0C6N88N1qyopmVJeNSaDOeowDFk83y6XK5EEVlhrqIYDDoi1dwkL6f2YLVknpVUrBbAZDGzADi/KUrJbusukk61da4Ug5gOB6oCXyyUO67l3dJddJ622DhW/3YebGaB1WXvzrha5u10KyiA0oea4uVXKm8CawudzWUvXdZ1jJ2sVt4pjMBTA0PO89eV32Lru9gidlWkvbMN0aBXE7tK3r+LVdRev0Gkr46oNX7g/EMD1M8V7X52F6+5hfjIvsXmheZH+Ggpovbusd+un/Rblz5+rhbP0Ld2GVjO0CiR44fc1+JpWRScvCgebJgwtjUPL2Cmt1yaOpQPf7BXkgE3YtpauhwJCe2pnYj53HCmdHHqAmlZi6MskPO+7iZ8xllJIkyeyf7f+ouk8eEGJbc94O4xVrDth61hfQ9vW+tdgAPXV7IRUSmWZIaB6ti1bMz0cULtnwVDxtEvVUsfY2hIk02LwmsjbZ8mEzpqsViulY/vp6SnZnNrBQP/3iJq60PCVVjHtEE+J2cyHL+uYEfA2BikwApbHVx5XI/aFOH0DMgJOBJg/j1DFcjiAnVolBNQqTU/AYy6hqtiIjQV5dk1AqbQHJG94pSumRgCiyzCBloQslZJxjs2tIr5TRpVBghSdpvxkCOCHjTiMAq5FguzKszaViUwJGLW5Cq5fkgRYmtJKJI3kKcdRADbaTwyozGItJ4D6IEcBltZgqArXTHmWNIYp/mUU0DSMwoC2+PpKQCz1vUG4DciyKYGA7Fo/WzUSwLSSIwCr1Nhn0F7ra239A9xJ4T5QEMCuFM8JMLQup8MBwTRDY07woq5X28LEJLTUa38wYGnGMElMIeGlQQBzokIy/WUwwDzt+6ZIjET6ZICEAP/caDZ8DNic4k/mhHTCSvqHwODt+HvzoJQCnfO5pPSTc1mWvsFy7EkVowhORREEEX26+eOPutKPotMpz4Pc74F8wmGbMvA/RcD6FCad1qPghJ/OZ5ZHwSTAfwPKc0kPQTAewHMEsgc4Ac79Uby7qFIRowLtsuR+7pxpZo4E9isnKA9iZrPSAlbZKzbpAiIngNkP3GDMZrbNfoNHABIeBWbfcDoAs749covzYfyHF1EfxX8IzMV/fBX2fwD+BmgJyz7CkxGlAAAAAElFTkSuQmCC",
 heroCastUp:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABQCAMAAACeYYN3AAAAwFBMVEVRYFlbUSMYHAwgQzVnkJKaoqCYHQA0ZGIyYE5iIQzs7e40TC/aJQBmeoz+r24XLxdJcmBhgXX6zWePkGXIcC9khXO3vcqvThbGkzf/5IQsdZIWKAqyhDgnP1J8gDlKXDoAAAAwNS4wVE8rS0YoLCQWGg4WJRgkJxcbIhcyWExNV1A3Y1RYg3cnNisaNywrQzobOjMNGApMZVpSeW0ZLCEpRDk1NhEiLSJDPBhHRTMtTUJOYllneGpoa2sZJyJNbWJxPdU5AAAAQHRSTlPq+efZ8+7/67j//7D///+mtdT/6P+6//////9t///wuQDw6+rw7tXw69PtytLW1efl19TS1tX22//52ePP+OnUZbmS/QAAA8NJREFUeNrN11lzozgQAGAJfMa5j7n2QvcBAgMG3/b//1fTEHv2abwIXpaqxFVJ+qPVnWpJKLr9CCVu/wG6/WtFiJRDAMFJIPoDb0TZ/ULcXAb6rwoIfXsN6HYFOFfqdhXQzfdzREim1pL0Awi8HZKADP7qB2i11oQQHgRi0QcgXHOIJy6QUvUClOKkIdbLec8utOEAkL5tPF6A9VM/YMGvQM//RHRZAlmzXsBiTi7PWvTqgrJXgDvdAxgZy6+CEybwBAQaZQS10RkhlTSzqR+QPZeW220DIIK4M7H4wwsYxdN/V2CJi5+mj4EPUJbTpnqfNSRrJ8/x06MHoNEIJhn5lYOQiYl13h0YoQSG2a8MuJRJYmZVZ0CgMqG8DYVvimhZJUlpZrIrMCrLxPCUtAMBxkLITQJPHIpuQBCXSTJlqfgElHaVaYTZoiMwiuFtI5Y6lcIiUuVSaRph9mxkJyAuygZQm00NhVSbWkWpiePkY/acdwFG5gwAohuMa8WF2m7qaBU3z/OiyxLwuYAMEkqDLd5ijvFmA0uXMo5nZd4FUCaGDF4oVfUGnzZ4U9d183MZz/J/ugBFURzKBFG6zKrUpWlaVWnz5ifhom0HQBUz9DEeIyqWZJntdruUVan0GShalB/jlz09ZRkksQspDdlSeE0kKcbFHoIZoyZklFVsKf1G2tf3I5JLBkD7LL2B98d3JbMrwADIcr+Z+Pg1hARCyi4ZsEz6TmUBUZd4yIGF3kBbwhaADwBCb4C1QEtYxtKpJ6AhnlnWJtAA9Hdr+B0whXhCL20AgGXMC8AQYgS7NBLpjIVM+gD5FfjsgmaWsqkP8KMJFdcuUmkN2+08dqYACkgLYdsmHNFB5taySnQHHiDQaGL3ZyjA+TDVktpqZ8KugGJoZ8xpT62hND7s90LuC2RM563tB9ohZFaFLQoUH16KItBWrSQzXYGUwE5QnQoDs/wQH960XK1y+EqDjsDKuVScyEkfD+dDLrR2q3QFgOi+uaYrR8gplTrIUa6JTKWTK+F1RiICab0V4yN6mG/Jlrvc95SmYW/m7ssYPcD+yLn/MQ+uCpzbu/HDGK5uXPQ57sPJZg/AlwiAwBuA6w5x+ng3Ht01x34nPAHF2wPqEb+qu7yp4Rp5ZmBJVjmB8R3GimTcWeFbgwAh+/pa482fWCEr+t1cscJWKxz2v3xH9TYfdP2PauQGAtuBgPr+9zDg23eMBwHRNzUsg2gSDQXmw4DJ/WQYcH8/eRsKzIcAk2YJ8yEZzCfz+bAuREPb+P8HfgJIPYzx2TAabgAAAABJRU5ErkJggg==",
 heroCastLeft:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABQCAMAAACeYYN3AAAAwFBMVEVXZl8pYlpXKAmeo55bUifh3tYhJRZpkIjqnWQQLBeZXSRmhXn7u4UyRy8vQzn306eei2TScToxW0kzPESMHAAab4S6wsLMKgaOpJK7wLnThD6FenLSdEpSg3FIPUMAAAATFwozNzEvWEwmKyUNGQk2aGUUJRcnJxMQNilNgXUoSkf8+/E0ZFgbIhcWNzIpOCotVE8WRTn+xI4NDABJaFwwYVwvRTZNemx0h4ZKWFRueXNugntUShY4NgwYQjwRLSGzoKLvAAAAQHRSTlPt3v/y/Pzk3P+z/9f/tuj/+v+1////+f+y7P///73/AO/y1O7U8tD1z9Dv/dLn69Pr0//00OzNzPTw8ur/+uXTnvCKygAAA/lJREFUeNrt2FmXmzYUAGAJCKu3WZLutSSEJBhWY8BgbP//f9XLzGknPZmmCL9GLxjb+rhXC0ig/Z0F/QBmAVSSuwCxIXcBlknuAAillKB2Z5JFAKEI0SKkZGEjkjCTEEEb3vgiABGOegBkIW6LAMofnuhUQhGSBQBceCUozaAVw4wsagNuu3YI9TOSLezGg3T90K9JJpZFYB2gWD7JlgLGagUCITLLnhamAMBDSCgA9bKhfDAefg8JDCe5ENjbLiEWoTAghR5g/P3zzrBtIWlIw/1+Mx8wtm8CXz0RVlUJTMqweGdnAAcX/uxxA9U4cBw8JWEXGilYW/ey32NuJfjkBEVZkmlKUY0UVgDwwFLccSIRxIxM8zqkcwGo70sRq7GK4w47scmgFaAd7XYecNm6PuSAiRIOfqxiM2AlCaeOmAkYB9/3DwYesRdjVsXYZI0QQtpzgb3h/uq6GRb4hDFTcRqnDGe2CPd0JiBXrmsjXOEYgxDHADRkH4Zze0E4te97MAQU1MdO+kfclanI5o8DfvIKq2NCeVHJ1k7axSmMhMKeDzSKcyfBcjQuF/kYxyhmLNKYTGukbgph6vrWOI5OBxFoAoFS6RHXu4s/XkTQxRBAmnrzgTrwvI4xbF0sy1LQCd3xyFKhcT9wvO6RMS9XrVLc7GLzyFCKNQB+emQl9/AXySrHjE2IIGWfdQCHNXzPsVC4cn42uwCxlB1rjfuBreBZxMu6abDwHwikcExTrntT5Y3f4lTCnb0WCHIodQESVRb2tvB0qSuloCP0I0CowfbBdW+tqtQR6wNnD0dYSp5scFVVS4AsjZqquoqkZKwiukDRDApFUVRdK7EBQRtom3NuApBcrzfGskftZyND55xHk5Dj65J1YotQnqMUAIghWQBgiOA6vIaQXHGtDxTpmV7JG5AkjT6ghiDP7QCAEoBIG6gLdBJ5forOKErKpOS6AKfRBPAIoajs+/KzLkA2wwSIc3RqUJn0TDsC+8QBuAVnhI6QAss1AVEJzvNcmcMrwHrdycQ3gtzyWy4idAzSHv/HZPhOG6hbS7hStwEddx1rkS4wNSMJfxuQiYfg3JNlC81pXcKHO3ZtANDw44XBXABWVyFZDIRTCvQd+GAP/B1AQnX7T0o37ylI//+Bteet1+t2vfYymVmWYUzLZNM5ob7vkTVKqya83u6sb4F2/fLy8mkqb8cvCJGdlDJDCCUQRw/noyVhC0Y4PPi/AQqo9rI1TfOXV+QTfJoG8TCcAOinM/iKj6SemqE2PkzBgiu//FPeAjHPsHu2C9suihYVhb/7935C+w2GNb4dn+98BWIY9wHGT/cBxvPzncBXASxMwfjxKuzr8hdUhmwEmCmDYgAAAABJRU5ErkJggg==",
-heroCastRight:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABQCAMAAACeYYN3AAAAwFBMVEVXZl8pYlpXKAmeo55bUifh3tYhJRZpkIjqnWQQLBeZXSRmhXn7u4UyRy8vQzn306eei2TScToxW0kzPESMHAAab4S6wsLMKgaOpJK7wLnThD6FenLSdEpSg3FIPUMAAAATFwozNzEvWEwmKyUNGQk2aGUUJRcnJxMQNilNgXUoSkf8+/E0ZFgbIhcWNzIpOCotVE8WRTn+xI4NDABJaFwwYVwvRTZNemx0h4ZKWFRueXNugntUShY4NgwYQjwRLSGzoKLvAAAAQHRSTlPt3v/y/Pzk3P+z/9f/tuj/+v+1////+f+y7P///73/AO/y1O7U8tD1z9Dv/dLn69Pr0//00OzNzPTw8ur/+uXTnvCKygAAA/xJREFUeNrt2Nl2ozgQAFAJMGu8JOnu2cclISRBWI3Bu/3/f9VFfGZ6HpyMhV9bL9jnuC5VUgkDZPngID+BzwBQ7EEAZvJBAGxnPAD2oifAGIPxkwgsrhghnxOfAOIS95iBKmIYB1xkpRDYEQFkDACxjNkwXp8FGwVg6owVjMknTGVMCQUUKMSu74pRcwCygDaMQ1+tlmOBAkJnhcMZBbwWhQLA8KcnawzQIsAgfkZgXAmtwhaC+M9nazWqlSW2IAMHwHdH7IXZchmzmCnputbin19Y9wP40wqbELKm4fD6dO0Ca24ZlFC5QwHU8yLaEksEGO+vDAA2bCOo6yrytjRzBF0uT/7cuRtgwyZSwNNIJp4ntBMJBJ7uzqB3hxmEjNupRzdp2hx1KlX4gXALGJYghppHdtq8UE9qoFhB6M9P9wKuklJ23KZpw2ka0CO1VmEY3pzGGwBbxtItKM/TPNWc0i2VtPD9333r7lWI4yV0CKQpxtOUNpS4vv+kDPqgkHm9Sf/KPQSoxmYIwrD15N2AW2EX5Okm96a8TgIt+capgq0w2EwJ5ylJ0xd1OllHRTNPCN0ZApjBxjsej07oM0r0RZPp/UCQ55hCuonk6RieFi1d51pHBoDM+XqNXZhqx3FODuV8EwRRez9Ac8LXdrqxhda9LgPOXzaBZ3BF+spzzMBOba/h6hsNRM1fbi7CB0C75jkn0cb+1WuollQsRcc9A0Dk+RpLgOdQ0q5rawwttGtwRaqxAiJbvKarnPZhJ0yvyrgEWjct/qfMA+o0CZgCdK0b3V98f+XSjhDzDGjTNHSWCaVoQoODOQAN53Umz03TJXkxBsD4mWzOTZIkRO+7yviv7aXg/HI+ZwjY5aHrx9wnnmk5xCeiPBA+Asjw/AjkpCwJGZFBS9/jk2R/xgyoOdBl2RWAMzvk5pO4TDC+xvjILctor40BUWd1lpBDsi1LuSVVawp8rXe7OiEE1wCBhAlTgO+ymnTb5CAHYD8DQ6DERq7XhByiCwJi65pmQHf8HdjbuiyFkI00A3Ar0F0erUkiy0t5ATkTpgDp+WaxJvuL1gL6iwbjPoDdIdpTm+z/iGEGY5/a9mK4Vxn/0BXHeLf1CAAIgDkA6gfAhhJiQyBUP0qYMfa3i4S6A3AW81ZA66ijQ3a7Hdl69nDDbFmOU6gimE776XQaBNOPgZMjAB+zlHMEQnZ47owQUiilFvj922QyeXt7m0yux2l/owRr2LLQwlHY9sTGsUNgu98PDY3jPXbyG36ao/BW3QCuh0VYVaSvKtetXHxyPtjXU7/9O/Cjc3MSv1wPx/9/4v9gFSzrwVcg1i/Wg8CXL9ZjL2HGpfBfwPr5Jmvc+A7DkWwE3t8+7wAAAABJRU5ErkJggg=="}
+heroCastRight:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABQCAMAAACeYYN3AAAAwFBMVEVXZl8pYlpXKAmeo55bUifh3tYhJRZpkIjqnWQQLBeZXSRmhXn7u4UyRy8vQzn306eei2TScToxW0kzPESMHAAab4S6wsLMKgaOpJK7wLnThD6FenLSdEpSg3FIPUMAAAATFwozNzEvWEwmKyUNGQk2aGUUJRcnJxMQNilNgXUoSkf8+/E0ZFgbIhcWNzIpOCotVE8WRTn+xI4NDABJaFwwYVwvRTZNemx0h4ZKWFRueXNugntUShY4NgwYQjwRLSGzoKLvAAAAQHRSTlPt3v/y/Pzk3P+z/9f/tuj/+v+1////+f+y7P///73/AO/y1O7U8tD1z9Dv/dLn69Pr0//00OzNzPTw8ur/+uXTnvCKygAAA/xJREFUeNrt2Nl2ozgQAFAJMGu8JOnu2cclISRBWI3Bu/3/f9VFfGZ6HpyMhV9bL9jnuC5VUgkDZPngID+BzwBQ7EEAZvJBAGxnPAD2oifAGIPxkwgsrhghnxOfAOIS95iBKmIYB1xkpRDYEQFkDACxjNkwXp8FGwVg6owVjMknTGVMCQUUKMSu74pRcwCygDaMQ1+tlmOBAkJnhcMZBbwWhQLA8KcnawzQIsAgfkZgXAmtwhaC+M9nazWqlSW2IAMHwHdH7IXZchmzmCnputbin19Y9wP40wqbELKm4fD6dO0Ca24ZlFC5QwHU8yLaEksEGO+vDAA2bCOo6yrytjRzBF0uT/7cuRtgwyZSwNNIJp4ntBMJBJ7uzqB3hxmEjNupRzdp2hx1KlX4gXALGJYghppHdtq8UE9qoFhB6M9P9wKuklJ23KZpw2ka0CO1VmEY3pzGGwBbxtItKM/TPNWc0i2VtPD9333r7lWI4yV0CKQpxtOUNpS4vv+kDPqgkHm9Sf/KPQSoxmYIwrD15N2AW2EX5Okm96a8TgIt+capgq0w2EwJ5ylJ0xd1OllHRTNPCN0ZApjBxjsej07oM0r0RZPp/UCQ55hCuonk6RieFi1d51pHBoDM+XqNXZhqx3FODuV8EwRRez9Ac8LXdrqxhda9LgPOXzaBZ3BF+spzzMBOba/h6hsNRM1fbi7CB0C75jkn0cb+1WuollQsRcc9A0Dk+RpLgOdQ0q5rawwttGtwRaqxAiJbvKarnPZhJ0yvyrgEWjct/qfMA+o0CZgCdK0b3V98f+XSjhDzDGjTNHSWCaVoQoODOQAN53Umz03TJXkxBsD4mWzOTZIkRO+7yviv7aXg/HI+ZwjY5aHrx9wnnmk5xCeiPBA+Asjw/AjkpCwJGZFBS9/jk2R/xgyoOdBl2RWAMzvk5pO4TDC+xvjILctor40BUWd1lpBDsi1LuSVVawp8rXe7OiEE1wCBhAlTgO+ymnTb5CAHYD8DQ6DERq7XhByiCwJi65pmQHf8HdjbuiyFkI00A3Ar0F0erUkiy0t5ATkTpgDp+WaxJvuL1gL6iwbjPoDdIdpTm+z/iGEGY5/a9mK4Vxn/0BXHeLf1CAAIgDkA6gfAhhJiQyBUP0qYMfa3i4S6A3AW81ZA66ijQ3a7Hdl69nDDbFmOU6gimE776XQaBNOPgZMjAB+zlHMEQnZ47owQUiilFvj922QyeXt7m0yux2l/owRr2LLQwlHY9sTGsUNgu98PDY3jPXbyG36ao/BW3QCuh0VYVaSvKtetXHxyPtjXU7/9O/Cjc3MSv1wPx/9/4v9gFSzrwVcg1i/Wg8CXL9ZjL2HGpfBfwPr5Jmvc+A7DkWwE3t8+7wAAAABJRU5ErkJggg==",
+stone:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACoAAAAiCAMAAAAeTrsEAAAAkFBMVEUwLR08KSV4X1VJMyymjVTGsHLFopZDNi1MNDBkTTywlo46KCKOWS1aP0Lhnj2Ra1s7MCVCNy6fjl1YRT1cR0EAAABQNzR2VlBnSUWXdm+phHaIZVaKamZkRDtELiqqioa3lo5bQkI3Jx6jemuQeFWCW1BbQjqvmGm5pGsuKho5KCE4KCE6KCKdgXaahFpMNTCXDadvAAAAMHRSTlMi3vOb////Tdra/6L////sXTddobMA/P7+///+/vz3///9S//+//7//xRoSo///7Bgvj/DAAAC9klEQVR42n2UiXbrKAyGibO3vfuNFgTGxHvW93+7+WlPb2fSmXFOzDF8SOiXhDs8PO67ZKLlD3f4tPLwedqHRpl7lpP7f/Tet5vE1rY+xN3lP9F5dvfGew3h6r1ntuF5nv8NdT+rX5fWwzvw1CRuPUeK28+oq9bjt0VICeaaDUjFn6uxu7gH1O1Hr0LSBLg27wP7pu8zjevb3v0Ddfv1ZHIbBwqp8RY0+KRMxFJ1nbi/o5eukOtxYMraeFbdKJHQ7TZ001i5D9RVbNatRqZALzEExi++EA98W9lTk3buD3oMV15PHVNSWX2NElTi1xWGoRutqwIfP1C+WmddJkVsq46Tt5eVaGtkfq3YeP5AJXhtvdSFtZ6bZL1pG3Bcn54Q34fVecnQkWmPmK1kKjTJ90w1UW6g4WV+R92SSfrAtPKwo21JbTLUVzdF8oK5pXtDz0ttwcqXuFrbQDno9VpEjTbdhp0Isdry/Io+p03TCtU1dasiA3FVlfe4xgdmOXxr9bmgJ25bVZZ6saNxmsa39e62nqZMu0UtspkgzOng3B3yMwP9fiS5XqfxNhAZSqIzrs+nOjKqgu0+Oyd+0wTKQu5Yk4CBcwTnjTPVR0eSJTTQwbktY2y1IppdYcyI+h6K9JGodm5HFSRHa2xdRgkxP4UiM8wWGkWrecAxasydc3hig9DZUekN4lSSd15As0GRBLUBKi3KdklQkr0nhxLxKVNJ3jbCZxZur9pLRgpiPB+OVFFOpkrud5CAJoKvrWnPryfAU8bIBl9nBMsqfHczxMLKEZWY4Ba7ckFhU4ZeW8EC9hpDrMN8h4ETOoHDU2DpkSeoDJtivtl4XAYnAPf5o7nnZRRJFawtIo6xKKyqhqX7dA+cYrGGpD4fzpfL8XApTWhC8fQZZYp9hEDv/YlohlKyn9Af7NuSK6Hnt4mlCPKVUZ/uASWkF51AcVi8TSwyytpwc3h6REsdev1C8R2FCKqZgz2i26K5WV3Xf85a14hy8VoIr89fItiHJPJbWbQAAAAASUVORK5CYII=",
+ghost:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABkAAAAiCAMAAACdioI/AAAAkFBMVEVf3uZn29xi1eaY5ONf0+iN4Os6n8mL5PJQqc2C5PNLtM8eLF4DBQoAcXFHjLpYzbs7yrQ8t9EdVXQ9x9+qqqo5xd5/v39/v7866eE/v9QAAAAZJVAsVo0oRXhx5PYlOG81dqwuZphPqMw4hrVRmb0uaadOttYqSoZ/f39Q0tdYyOJElcMXHUcOGC0hLGJZ2O3HCRNGAAAAMHRSTlNfI5od6mPqo9TXsv/+AvwPDJ3/lQPmBAgjDAD+//72//3+//3+//v/AzH/+P/+//+wQtJiAAABQklEQVR42nXS546FIBAF4BlA1NvbNqTay/X6/m+3muwm6LLzgxC+ZHJCDohlkNWAYj2wHDTZj0UUEnTjISMhgdttVLugyMNh5AGhrMpGyeGvENdUSsoE/8hg9qbJjIOtoGuy5/NpFNkKqEUyozjdyM64bB4lLa4FB1UsIgsJG3GWv7Ls5d7UdS275pqY1/7lwBWfK0kcLGIslNZfBziUyJUxqoCd9XPDveAXLtWcDO6WXzwhvMaTlI20hBT12ROWE5pXUjpOujoHX1hE66qqbE5a1kf+tln6wdohj0U8eb8AERF0yk+nsicC9YcnNBZE92WZa32c776AiMlU5ozp4zla/UEnojlgPbH0iN22B/M6ptNADxBjNqUIoY5GKSMQbC8SDV8YENFpva31rxCNYRFR3P0jm2Dt49H+vFC6lva9/QaNuE9kjKMRZAAAAABJRU5ErkJggg==",
+talisman:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABkAAAAgCAMAAADQQiM0AAAAkFBMVEUmFBJhLiSfXzSaZ1VPJB8uHh0tHx/LnosNCwprTUm8g0prRzF/rH+RkZGUZSzKij6KViBrUEbqtlVbLRDAdky5j4G+hjyDPkSIKTLKeD16RhdRNiEAAADSmFFRNDKwdkVJKy1GFhuLVjLEiUxUGyFuJipyRjAxFhmxh3iQOjWiaTqZZDvmp03WoFc5JieOZ0sPme7qAAAAMHRSTlNe6Pb9ouKe/yj//+4GB7P/SZX/E////////zZVAP///v/+/f/+/v/4/v///////P8Y9XWVAAABJklEQVR42pXSR47EIBAFUIJz6DzZRZGc0/1vN/TswL2ZLxnJeir0QZDGJUtcNtJ4+ftNhBRii4+SCBe59clBYvlM3G9HeY7IOD7OJLkUvMxfNCB84DsfrkfJhjR9S2kTyP1+uVzTNM3bcLcTO78zWvKPEX9Cud1gyvkIK/ryzZavZZKtwRUivwGDBXSrYS7W0hOS77APg9RsKngoZxzSboTCYOaJ1cuibf9pAGZflFKU9oqiQd0EMpdCKctwDropxTS1TrQgvkRKKKDKUtnFwY2SztLOynjr+lB0O+E+d0KGM1HXIgAaIWggJzoasxZgJr91k2E7AoI7KM7E76YtA3B3s+JUetLTfsQHZy13Xxa8kIhSGrk1IuHrfZn/SlXV1Wupq7r+BXwPUUToD8x/AAAAAElFTkSuQmCC"}
 //__ASSETS_END__
 const IMG={};let imgReady=false;
 function loadImages(){
@@ -319,7 +322,7 @@ function deserializeRun(d){
     week:d.week,floor:d.floor,kills:d.kills,time:d.time||0,camX:d.camX||0,camY:d.camY||0,mapW:d.mapW||0,mapH:d.mapH||0,
     player:d.player,buffs:d.buffs,
     enemies:[],bullets:d.bullets||[],ebullets:d.ebullets||[],pickups:d.pickups||[],chests:d.chests||[],
-    fx:[],rooms:[],areas:[],doors:[],stairs:d.stairs||null,bossGate:d.bossGate||null,
+    fx:[],zones:[],rooms:[],areas:[],doors:[],stairs:d.stairs||null,bossGate:d.bossGate||null,
     curRoom:null,lockedRoom:null,
     lingshi:d.lingshi||0,wudaoGain:d.wudaoGain||0,jadeGain:d.jadeGain||0,
     realm:d.realm||0,gongfaInv:d.gongfaInv||[],gongfaLearnedRun:d.gongfaLearnedRun||{},
@@ -661,7 +664,7 @@ function newRun(){
       rate:2*(1+meta.perm.rate*0.025)*realmRate,
       fireCd:0,dashCd:0,dashT:0,dashDx:0,dashDy:0,face:1,dir:'down',inv:0,flash:0,atkFlash:0,castT:0},
     buffs:{atk:0,spd:0,rate:0},
-    enemies:[],bullets:[],ebullets:[],pickups:[],chests:[],fx:[],
+    enemies:[],bullets:[],ebullets:[],pickups:[],chests:[],fx:[],zones:[],
     rooms:[],areas:[],stairs:null,bossGate:null,curRoom:null,lockedRoom:null,
     wudaoGain:0,jadeGain:0,lingshi:0,
     realm:realm,gongfaInv:[],gongfaLearnedRun:{},lizhi:LIZHI_MAX,lizhiActive:false,meditate:null,
@@ -682,6 +685,17 @@ const THEMES=[
 function floorStage(f){return f<=3?0:f<=6?1:2}
 function floorStrMul(f){return [1.0,1.5,2.2][floorStage(f)]}
 function floorThemePool(f){return floorStage(f)===0?[0,1,2]:floorStage(f)===1?[3,4]:[5,6]}
+
+// 小怪种类池：按楼层逐步放开，2 层起出石魈，3 层起出阴魂，4 层起出雷符师
+function mobPool(f){
+  const pool=['bone','fox','tree','evil'];
+  if(f>=2)pool.push('stone');
+  if(f>=3)pool.push('ghost');
+  if(f>=4)pool.push('talisman');
+  if(f>=6)pool.push('stone','ghost');
+  if(f>=8)pool.push('talisman','ghost');
+  return pool;
+}
 
 // 障碍种类：参照《以撒的结合》，障碍不只是挡路，还能打碎、伤人、减速、爆炸
 // solid:是否挡路挡子弹  hp:耐久(0表示打不碎)  fire:靠近灼伤  slow:踩上去减速  boom:击碎时爆炸
@@ -839,7 +853,7 @@ function freeSpot(g,r,margin){
 }
 
 function genFloor(g){
-  g.enemies=[];g.bullets=[];g.ebullets=[];g.pickups=[];g.chests=[];g.fx=[];
+  g.enemies=[];g.bullets=[];g.ebullets=[];g.pickups=[];g.chests=[];g.fx=[];g.zones=[];
   g.rooms=[];g.areas=[];g.stairs=null;g.bossGate=null;g.curRoom=null;g.lockedRoom=null;
   const isBoss=BIG_BOSS_FLOORS.includes(g.floor);
   const st=floorStage(g.floor);
@@ -996,10 +1010,10 @@ function genFloor(g){
       const weekAdd=0;
       const n=Math.min(randi(rt.enemies[0],rt.enemies[1])+weekAdd,9);
       for(let i=0;i<n;i++){
-        let t=pick(['bone','fox','tree','evil','evil','fox']);
-        if(rt.id==='swarm')t=pick(['bone','bone','evil','fox']);
-        else if(rt.id==='elite')t=pick(['tree','evil','tree']);
-        else if(rt.id==='curse')t=pick(['evil','fox','tree']);
+        let t=pick(mobPool(g.floor));
+        if(rt.id==='swarm')t=pick(g.floor>=3?['bone','bone','evil','fox','ghost']:['bone','bone','evil','fox']);
+        else if(rt.id==='elite')t=pick(g.floor>=2?['tree','evil','stone','stone']:['tree','evil','tree']);
+        else if(rt.id==='curse')t=pick(g.floor>=4?['evil','talisman','ghost']:['evil','fox','tree']);
         const pos=freeSpot(g,r,40);
         spawnEnemy(g,t,pos.x,pos.y,weekMul,r);
         const e=g.enemies[g.enemies.length-1];
@@ -1037,9 +1051,12 @@ function spawnEnemy(g,type,x,y,weekMul,room){
     bone:{hp:30,spd:85,r:9,dmg:12,color:'#d8d8e0',name:'白骨妖'},
     fox:{hp:26,spd:70,r:8,dmg:8,color:'#e8863a',name:'狐妖'},
     tree:{hp:60,spd:30,r:12,dmg:14,color:'#4a7a3a',name:'树精'},
-    evil:{hp:38,spd:100,r:9,dmg:16,color:'#3a2a4a',name:'黑衣邪修'}
+    evil:{hp:38,spd:100,r:9,dmg:16,color:'#3a2a4a',name:'黑衣邪修'},
+    stone:{hp:92,spd:32,r:14,dmg:18,color:'#8a7a68',name:'石魈'},
+    ghost:{hp:22,spd:58,r:9,dmg:9,color:'#79c8e0',name:'阴魂'},
+    talisman:{hp:30,spd:46,r:9,dmg:10,color:'#c9a24a',name:'雷符师'}
   }[type];
-  const e={type:type,x:x,y:y,hp:base.hp*weekMul,hpMax:base.hp*weekMul,spd:base.spd*(1+0.06*(g.week-1)),
+  const e={type:type,x:x,y:y,px:x,py:y,hp:base.hp*weekMul,hpMax:base.hp*weekMul,spd:base.spd*(1+0.06*(g.week-1)),
     r:base.r,dmg:base.dmg*(1+0.25*(g.week-1)),atkCd:rand(0.5,2),active:false,flash:0,atkFlash:0,
     state:0,stateT:rand(0.3,0.6),dir:rand(0,Math.PI*2),color:base.color,room:room,dead:false};
   g.enemies.push(e);
@@ -1050,7 +1067,7 @@ function startChallengeWave(g,room,wave){
   const weekMul=1+0.55*(g.week-1);
   const n=2+wave+Math.floor((g.week-1)/2);
   for(let i=0;i<n;i++){
-    const t=pick(['bone','fox','evil','tree']);
+    const t=pick(mobPool(g.floor));
     const pos=freeSpot(g,room,40);
     spawnEnemy(g,t,pos.x,pos.y,weekMul,room);
   }
@@ -1065,19 +1082,22 @@ function spawnBoss(g,x,y,room){
   const weekMul=1+0.5*(g.week-1);
   const fsm=floorStrMul(g.floor);
   const hp=Math.round((BIG_BOSS_HP[g.floor]||750)*weekMul*fsm);
-  g.enemies.push({type:'boss',x:x,y:y,hp:hp,hpMax:hp,spd:34,r:24,dmg:(14+2*g.floor)*(1+0.25*(g.week-1))*fsm,
+  g.enemies.push({type:'boss',x:x,y:y,hp:hp,hpMax:hp,spd:40,r:24,dmg:(14+2*g.floor)*(1+0.25*(g.week-1))*fsm,
     atkCd:2,active:false,flash:0,atkFlash:0,state:0,stateT:0,dir:0,angle:0,color:'#8a2a3a',room:room,dead:false,boss:true,
     bossName:BIG_BOSS_NAMES[g.floor]||'妖王'});
 }
 
 function spawnGuard(g,x,y,room){
   const mul=(1+0.55*(g.week-1))*(1+0.10*(g.floor-1))*floorStrMul(g.floor);
-  const t=pick(['bone','fox','evil','tree']);
+  const t=pick(mobPool(g.floor));
   const base={
     bone:{hp:30,spd:85,r:9,dmg:12,color:'#d8d8e0'},
     fox:{hp:26,spd:70,r:8,dmg:8,color:'#e8863a'},
     tree:{hp:60,spd:30,r:12,dmg:14,color:'#4a7a3a'},
-    evil:{hp:38,spd:100,r:9,dmg:16,color:'#3a2a4a'}
+    evil:{hp:38,spd:100,r:9,dmg:16,color:'#3a2a4a'},
+    stone:{hp:92,spd:32,r:14,dmg:18,color:'#8a7a68'},
+    ghost:{hp:22,spd:58,r:9,dmg:9,color:'#79c8e0'},
+    talisman:{hp:30,spd:46,r:9,dmg:10,color:'#c9a24a'}
   }[t];
   const hp=Math.round((160+45*g.floor)*mul);
   g.enemies.push({type:t,x:x,y:y,hp:hp,hpMax:hp,spd:base.spd*0.92,r:base.r+4,dmg:base.dmg*1.35,
@@ -1185,6 +1205,13 @@ function damagePlayer(g,d){
   sndHurt();
   g.fx.push({type:'ring',x:p.x,y:p.y,r:2,max:22,color:'#ff5544',t:0.3});
   if(p.hp<=0){p.hp=0;endRun(g,false)}
+}
+
+// 地面延迟法阵/符箓：t 到 delay 时爆炸，范围内造成一次伤害
+function addZone(g,z){
+  if(!g.zones)g.zones=[];
+  g.zones.push(Object.assign({t:0,delay:1.1,r:34,dmg:10,color:'#ffc24a',done:false},z));
+  return g.zones[g.zones.length-1];
 }
 
 function damageEnemy(g,e,d){
@@ -1966,6 +1993,70 @@ function updateRun(g,dt){
         if(d<e.r+p.r-2)damagePlayer(g,e.dmg);
         if(e.stateT<=0){e.state=0;e.stateT=rand(0.4,0.7)}
       }
+    }else if(e.type==='stone'){
+      // 石魈：慢、血厚，靠近后蓄力冲撞，撞墙会震出冲击波并自己眩晕
+      e.stateT-=dt;
+      if(e.state===0){
+        const a=Math.atan2(p.y-e.y,p.x-e.x);
+        moveEnemyRect(g,e,e.x+Math.cos(a)*e.spd*dt,e.y+Math.sin(a)*e.spd*dt);
+        e.atkCd-=dt;
+        if(d<175&&e.atkCd<=0){e.state=1;e.stateT=0.7;e.dir=a;e.atkFlash=0.8}
+        if(d<e.r+p.r-2)damagePlayer(g,e.dmg*dt*1.6);
+      }else if(e.state===1){
+        if(e.stateT<=0){e.state=2;e.stateT=0.5;e.atkFlash=0.3}
+      }else if(e.state===2){
+        const ox=e.x,oy=e.y;
+        moveEnemyRect(g,e,e.x+Math.cos(e.dir)*330*dt,e.y+Math.sin(e.dir)*330*dt);
+        if(d<e.r+p.r+2)damagePlayer(g,e.dmg*1.4);
+        const moved=Math.hypot(e.x-ox,e.y-oy);
+        if(moved<0.8){
+          e.state=3;e.stateT=0.9;
+          g.fx.push({type:'ring',x:e.x,y:e.y,r:5,max:52,color:'#cfc6ae',t:0.35});
+          if(dist(e,p)<74)damagePlayer(g,e.dmg*0.8);
+          beep(90,0.2,'square',0.06);
+        }else if(e.stateT<=0){e.state=3;e.stateT=0.45}
+      }else{
+        if(e.stateT<=0){e.state=0;e.atkCd=rand(1.8,2.8)}
+      }
+    }else if(e.type==='ghost'){
+      // 阴魂：无视障碍直线飘来，定期短距离闪现，逼玩家不能躲柱子后
+      e.px=e.x;e.py=e.y;
+      const a=Math.atan2(p.y-e.y,p.x-e.x);
+      const sp=e.spd*(1+0.18*Math.sin(performance.now()/520+e.x*0.05));
+      const rm=e.room||{x:0,y:0,w:0,h:0};
+      if(rm.w>0){
+        e.x=clamp(e.x+Math.cos(a)*sp*dt,rm.x+10,rm.x+rm.w-10);
+        e.y=clamp(e.y+Math.sin(a)*sp*dt,rm.y+10,rm.y+rm.h-10);
+      }else{
+        e.x+=Math.cos(a)*sp*dt;e.y+=Math.sin(a)*sp*dt;
+      }
+      e.atkCd-=dt;
+      if(e.atkCd<=0&&d>56){
+        e.atkCd=rand(3.0,4.0);
+        g.fx.push({type:'ring',x:e.x,y:e.y,r:3,max:22,color:'#8fe0ff',t:0.3});
+        e.x=clamp(e.x+Math.cos(a)*46,e.room?e.room.x+10:0,e.room?e.room.x+e.room.w-10:e.x+46);
+        e.y=clamp(e.y+Math.sin(a)*46,e.room?e.room.y+10:0,e.room?e.room.y+e.room.h-10:e.y+46);
+        e.px=e.x;e.py=e.y;
+      }
+      if(d<e.r+p.r+1)damagePlayer(g,e.dmg*dt*2);
+    }else if(e.type==='talisman'){
+      // 雷符师：保持距离，把符箓丢到玩家脚下，延迟爆炸
+      const a=Math.atan2(p.y-e.y,p.x-e.x);
+      const blocked=lineBlocked(g,e.x,e.y,p.x,p.y);
+      let mv=e.spd;
+      if(!blocked){
+        if(d<150)mv=-e.spd*0.7;
+        else if(d<210)mv=0;
+      }
+      moveEnemyRect(g,e,e.x+Math.cos(a)*mv*dt,e.y+Math.sin(a)*mv*dt);
+      e.atkCd-=dt;
+      if(e.atkCd<=0&&d<360&&!blocked){
+        e.atkCd=rand(2.6,3.4);
+        e.atkFlash=0.35;
+        addZone(g,{x:p.x+rand(-16,16),y:p.y+rand(-16,16),r:36,delay:1.15,dmg:e.dmg*1.35,color:'#ffc24a'});
+        beep(540,0.08,'sine',0.04);
+      }
+      if(d<e.r+p.r-2)damagePlayer(g,e.dmg*dt*1.5);
     }else if(e.type==='boss'){
       updateBoss(g,e,dt,d);
     }
@@ -2006,6 +2097,21 @@ function updateRun(g,dt){
     if(dist(b,p)<p.r+b.r){damagePlayer(g,b.dmg);b.life=0}
   }
   g.ebullets=g.ebullets.filter(b=>b.life>0);
+
+  // 地面法阵：先预警，到点爆炸
+  if(g.zones&&g.zones.length){
+    for(const z of g.zones){
+      z.t+=dt;
+      if(!z.done&&z.t>=z.delay){
+        z.done=true;
+        if(dist(z,p)<z.r+2)damagePlayer(g,z.dmg);
+        g.fx.push({type:'ring',x:z.x,y:z.y,r:z.r*0.28,max:z.r,color:z.color,t:0.32});
+        g.fx.push({type:'ring',x:z.x,y:z.y,r:z.r*0.1,max:z.r*0.7,color:'#ffffff',t:0.2});
+        beep(130,0.18,'sawtooth',0.05);
+      }
+    }
+    g.zones=g.zones.filter(z=>z.t<z.delay+0.16);
+  }
 
   let chestNear=false;
   for(const c of g.chests){
@@ -2100,54 +2206,138 @@ function updateRun(g,dt){
   g.fx=g.fx.filter(f=>f.t>0);
 }
 
+// —— 妖王：三阶段出招 ——
+// 阶段随血量切换；每招出手前都有预警（冲锋画红线、法阵落地圈、环形弹起手闪红），
+// 难度靠弹幕密度、节奏与位移压迫，而不是无预警的秒杀
+const BOSS_PATTERNS=[['ring','spiral','zones'],['ring','spiral','charge','zones','summon'],['spiral','charge','zones','cross','summon']];
+
+function bossNextPat(g,e,phase){
+  const pool=BOSS_PATTERNS[Math.min(phase,2)];
+  let opts=pool.filter(x=>x!==e.lastPat);
+  if(!opts.length)opts=pool;
+  const pat=pick(opts);
+  e.lastPat=pat;e.pat=pat;e.patT=0;e.step=0;e.atkFlash=0.3;
+}
+
+function bossShoot(g,e,ang,spd,r,mul,color,life){
+  g.ebullets.push({x:e.x,y:e.y,vx:Math.cos(ang)*spd,vy:Math.sin(ang)*spd,r:r,dmg:e.dmg*mul,life:life,color:color});
+}
+
 function updateBoss(g,e,dt,d){
   const p=g.player;
-  e.angle+=dt*0.8;
   const hpr=e.hp/e.hpMax;
+  const phase=hpr>0.66?0:hpr>0.33?1:2;
+  if(e.phase!==phase){
+    e.phase=phase;
+    e.pat=null;e.state=0;e.atkCd=0.5;
+    g.fx.push({type:'ring',x:e.x,y:e.y,r:10,max:80,color:'#ff4455',t:0.5});
+    beep(110,0.4,'sawtooth',0.08);
+  }
+  const tier=g.floor>=9?2:g.floor>=6?1:0;
+  e.angle+=dt*(0.7+0.45*phase+tier*0.15);
+  const spdMul=1+0.10*tier+0.08*phase;
+
+  // 冲锋中
+  if(e.state===2){
+    e.stateT-=dt;
+    const ox=e.x,oy=e.y;
+    moveEnemyRect(g,e,e.x+Math.cos(e.dir)*(380+tier*30)*dt,e.y+Math.sin(e.dir)*(380+tier*30)*dt);
+    if(d<e.r+p.r+4)damagePlayer(g,e.dmg*1.3);
+    const moved=Math.hypot(e.x-ox,e.y-oy);
+    if(moved<1.2){
+      // 撞墙：震出冲击波，自己硬直一拍
+      e.state=0;e.atkCd=1.0;e.pat=null;
+      addZone(g,{x:e.x,y:e.y,r:74,delay:0.12,dmg:e.dmg*0.7,color:'#ff8844'});
+      g.fx.push({type:'ring',x:e.x,y:e.y,r:8,max:70,color:'#ffaa66',t:0.35});
+      beep(80,0.25,'square',0.09);
+    }else if(e.stateT<=0){e.state=0;e.atkCd=rand(0.7,1.0);e.pat=null}
+    return;
+  }
+
+  // 出招中
+  if(e.pat){bossRunPat(g,e,dt,phase,tier,d);return}
+
+  // 平时缓慢逼近
   const a=Math.atan2(p.y-e.y,p.x-e.x);
-  moveEnemyRect(g,e,e.x+Math.cos(a)*e.spd*dt,e.y+Math.sin(a)*e.spd*dt);
+  if(d>86)moveEnemyRect(g,e,e.x+Math.cos(a)*e.spd*spdMul*dt,e.y+Math.sin(a)*e.spd*spdMul*dt);
   e.atkCd-=dt;
-  if(e.atkCd<=0){
-    const phase=hpr>0.6?0:hpr>0.3?1:2;
-    if(phase===0){
-      e.atkCd=2.6;
-      const n=12;
-      for(let i=0;i<n;i++){
-        const ang=i/n*Math.PI*2+e.angle;
-        g.ebullets.push({x:e.x,y:e.y,vx:Math.cos(ang)*115,vy:Math.sin(ang)*115,r:5,dmg:e.dmg*0.6,life:4.5,color:'#cc4444'});
-      }
+  if(e.atkCd<=0)bossNextPat(g,e,phase);
+  if(d<e.r+p.r-6)damagePlayer(g,e.dmg*dt*2);
+}
+
+function bossRunPat(g,e,dt,phase,tier,d){
+  const p=g.player;
+  e.patT+=dt;
+  const end=(cd)=>{e.pat=null;e.state=0;e.atkCd=cd};
+
+  if(e.pat==='ring'){
+    if(e.step===0&&e.patT>0.35){
+      e.step=1;e.atkFlash=0.3;
+      const n=14+tier*2+phase*2;
+      for(let i=0;i<n;i++)bossShoot(g,e,i/n*Math.PI*2+e.angle,112+tier*8,5,0.55,'#cc4444',4.6);
+      beep(300,0.15,'sawtooth',0.05);
+    }
+    if(e.step===1&&e.patT>0.55){
+      e.step=2;
       const base=Math.atan2(p.y-e.y,p.x-e.x);
-      for(let i=-2;i<=2;i++){
-        const ang=base+i*0.2;
-        g.ebullets.push({x:e.x,y:e.y,vx:Math.cos(ang)*175,vy:Math.sin(ang)*175,r:5,dmg:e.dmg*0.7,life:3.5,color:'#ff6644'});
-      }
-    }else if(phase===1){
-      e.atkCd=2.1;
-      const n=16;
+      for(let i=-2;i<=2;i++)bossShoot(g,e,base+i*0.17,196,5,0.7,'#ff6644',3.2);
+    }
+    if(e.patT>0.95)end(rand(0.65,0.95));
+  }else if(e.pat==='spiral'){
+    const gap=0.13;
+    if(e.step<9&&e.patT>(e.step+1)*gap){
+      e.step++;
+      const n=3+tier+phase;
+      for(let k=0;k<n;k++)bossShoot(g,e,e.angle*1.7+e.step*0.52+k*Math.PI*2/n,136,4.5,0.45,'#dd3a3a',4.2);
+      if(e.step===1)e.atkFlash=0.25;
+    }
+    if(e.step>=9&&e.patT>9*gap+0.45)end(rand(0.55,0.85));
+  }else if(e.pat==='charge'){
+    if(e.patT<0.8){
+      e.dir=Math.atan2(p.y-e.y,p.x-e.x);   // 预警期内仍缓慢转向，逼玩家提前挪位
+    }else if(e.step===0){
+      e.step=1;e.state=2;e.stateT=0.5;e.pat=null;e.atkFlash=0.45;
+      g.fx.push({type:'ring',x:e.x,y:e.y,r:6,max:52,color:'#ff5544',t:0.3});
+      beep(160,0.2,'square',0.06);
+    }
+  }else if(e.pat==='summon'){
+    if(e.step===0&&e.patT>0.5){
+      e.step=1;
+      const n=Math.min(2+phase,Math.max(0,14-g.enemies.length));
+      const pool=mobPool(g.floor).filter(t=>t!=='stone');
       for(let i=0;i<n;i++){
-        const ang=i/n*Math.PI*2+e.angle*1.5;
-        g.ebullets.push({x:e.x,y:e.y,vx:Math.cos(ang)*140,vy:Math.sin(ang)*140,r:5,dmg:e.dmg*0.55,life:4.5,color:'#cc4444'});
-      }
-      for(let i=0;i<3;i++){
-        const base=Math.atan2(p.y-e.y,p.x-e.x)+rand(-0.5,0.5);
-        g.ebullets.push({x:e.x,y:e.y,vx:Math.cos(base)*210,vy:Math.sin(base)*210,r:5,dmg:e.dmg*0.7,life:3,color:'#ff6644'});
-      }
-    }else{
-      e.atkCd=1.6;
-      const n=18;
-      for(let i=0;i<n;i++){
-        const ang=i/n*Math.PI*2+e.angle*2;
-        g.ebullets.push({x:e.x,y:e.y,vx:Math.cos(ang)*160,vy:Math.sin(ang)*160,r:5,dmg:e.dmg*0.5,life:4.5,color:'#dd3333'});
-      }
-      if(Math.random()<0.35&&g.enemies.length<14){
-        spawnEnemy(g,pick(['bone','fox']),e.x+rand(-30,30),e.y+rand(-30,30),1+0.4*(g.week-1),e.room);
+        const ang=i/n*Math.PI*2+rand(0,1);
+        spawnEnemy(g,pick(pool),e.x+Math.cos(ang)*48,e.y+Math.sin(ang)*48,1+0.45*(g.week-1),e.room);
         const m=g.enemies[g.enemies.length-1];m.active=true;
+        g.fx.push({type:'ring',x:m.x,y:m.y,r:2,max:26,color:'#aa66dd',t:0.35});
+      }
+      beep(240,0.25,'triangle',0.06);
+    }
+    if(e.patT>1.0)end(rand(0.7,1.05));
+  }else if(e.pat==='zones'){
+    if(e.step===0&&e.patT>0.32){
+      e.step=1;
+      const n=2+phase+(tier>0?1:0);
+      for(let i=0;i<n;i++){
+        addZone(g,{x:p.x+rand(-42,42)+(i-1)*26,y:p.y+rand(-34,34),r:34,delay:1.05,dmg:e.dmg*0.95,color:'#ffb23a'});
+      }
+      beep(520,0.12,'sine',0.05);
+    }
+    if(e.patT>1.0)end(rand(0.5,0.8));
+  }else if(e.pat==='cross'){
+    const marks=[0.32,0.58,0.84];
+    for(let i=0;i<3;i++){
+      if(e.step===i&&e.patT>marks[i]){
+        e.step=i+1;
+        const base=Math.atan2(p.y-e.y,p.x-e.x)+i*0.22;
+        for(let k=0;k<8;k++)bossShoot(g,e,base+k*Math.PI/4,148+i*14,4.5,0.5,'#ff5533',3.6);
+        beep(280,0.1,'square',0.04);
       }
     }
-    e.atkFlash=0.35;
-    beep(300,0.15,'sawtooth',0.05);
+    if(e.patT>1.3)end(rand(0.55,0.9));
+  }else{
+    end(0.8);
   }
-  if(d<e.r+p.r-6)damagePlayer(g,e.dmg*dt*2);
 }
 
 let game=null;
@@ -2702,6 +2892,23 @@ function renderRun(g){
       ctx.fillStyle='rgba(200,60,60,'+(0.5+Math.sin(performance.now()/200)*0.3)+')';
       ctx.fillRect(d.x,d.y,d.w,d.h);
     }
+  }
+
+  // 地面法阵预警：符箓落点、妖王震地范围，都是先出现圈、到点才炸
+  for(const z of (g.zones||[])){
+    const k=clamp(z.t/z.delay,0,1);
+    const beat=0.55+0.45*Math.sin(performance.now()/90);
+    ctx.save();
+    ctx.globalAlpha=0.14+0.22*k;
+    ctx.fillStyle=z.color;
+    ctx.beginPath();ctx.arc(z.x,z.y,z.r,0,Math.PI*2);ctx.fill();
+    ctx.globalAlpha=0.40+0.40*beat;
+    ctx.strokeStyle=z.color;ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(z.x,z.y,z.r*(0.94-0.08*beat),0,Math.PI*2);ctx.stroke();
+    ctx.globalAlpha=0.25+0.45*k;
+    ctx.beginPath();ctx.arc(z.x,z.y,z.r*k,0,Math.PI*2);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(z.x-5,z.y);ctx.lineTo(z.x+5,z.y);ctx.moveTo(z.x,z.y-5);ctx.lineTo(z.x,z.y+5);ctx.stroke();
+    ctx.restore();
   }
 
   const OBST_IMG={rock:IMG.obsRock,pillar:IMG.obsPillar,urn:IMG.obsUrn,fire:IMG.obsFire,web:IMG.obsWeb,barrel:IMG.obsBarrel};
@@ -3274,6 +3481,42 @@ function drawEnemy(e,g){
     if(e.type==='boss'){
       ctx.fillStyle='rgba(170,40,60,0.15)';
       ctx.beginPath();ctx.arc(e.x,e.y,e.r*2,0,Math.PI*2);ctx.fill();
+      // 冲锋预警：一条闪烁的红线，预警期内还会缓慢转向
+      if(e.pat==='charge'&&e.patT<0.8){
+        const len=320,pulse=0.35+0.45*Math.abs(Math.sin(performance.now()/70));
+        ctx.save();
+        ctx.globalAlpha=0.34*pulse;ctx.fillStyle='#ff4433';
+        ctx.beginPath();
+        ctx.moveTo(e.x,e.y);
+        const half=Math.round(len*0.085);
+        ctx.lineTo(e.x+Math.cos(e.dir)*len-Math.sin(e.dir)*half,e.y+Math.sin(e.dir)*len+Math.cos(e.dir)*half);
+        ctx.lineTo(e.x+Math.cos(e.dir)*len+Math.sin(e.dir)*half,e.y+Math.sin(e.dir)*len-Math.cos(e.dir)*half);
+        ctx.closePath();ctx.fill();
+        ctx.globalAlpha=0.9*pulse;ctx.strokeStyle='#ff8877';ctx.lineWidth=2;
+        ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(e.x+Math.cos(e.dir)*len,e.y+Math.sin(e.dir)*len);ctx.stroke();
+        ctx.restore();
+      }
+      // 环形弹起手：身周聚起一圈红光
+      if(e.pat==='ring'&&e.patT<0.35){
+        const k=e.patT/0.35;
+        ctx.save();ctx.globalAlpha=0.5*(1-k*0.5);
+        ctx.strokeStyle='#ff6644';ctx.lineWidth=2;
+        ctx.beginPath();ctx.arc(e.x,e.y,e.r+18*(1-k),0,Math.PI*2);ctx.stroke();
+        ctx.restore();
+      }
+      // 二三阶段：脚下多一层旋转法阵
+      if(e.phase>0){
+        ctx.save();
+        ctx.globalAlpha=0.22+0.10*e.phase;
+        ctx.strokeStyle=e.phase>1?'#ff3355':'#aa55dd';
+        ctx.lineWidth=1;
+        const rr=e.r+12;
+        for(let i=0;i<3;i++){
+          const a0=performance.now()/900+i*Math.PI*2/3;
+          ctx.beginPath();ctx.arc(e.x,e.y,rr,a0,a0+Math.PI*0.5);ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
     if(e.type==='evil'&&e.state===1){
       ctx.strokeStyle='rgba(255,80,80,0.85)';ctx.lineWidth=2;
@@ -3283,6 +3526,32 @@ function drawEnemy(e,g){
       ctx.stroke();
       ctx.fillStyle='rgba(255,60,60,0.18)';
       ctx.beginPath();ctx.arc(e.x,e.y,16,0,Math.PI*2);ctx.fill();
+    }
+    // 阴魂：身后拖两道淡影，看起来是飘的
+    if(e.type==='ghost'&&e.px!==undefined){
+      ctx.save();ctx.globalAlpha=0.20;
+      ctx.drawImage(img,e.px-w/2,e.py+e.r-h+2,w,h);
+      ctx.restore();
+    }
+    // 石魈蓄力：脚下红圈 + 一条指向冲撞方向的红线
+    if(e.type==='stone'&&e.state===1){
+      const pulse=0.4+0.6*Math.abs(Math.sin(performance.now()/90));
+      ctx.save();
+      ctx.globalAlpha=0.55*pulse;ctx.strokeStyle='#ff5544';ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(e.x,e.y,e.r+9,0,Math.PI*2);ctx.stroke();
+      ctx.globalAlpha=0.28*pulse;
+      ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(e.x+Math.cos(e.dir)*130,e.y+Math.sin(e.dir)*130);ctx.stroke();
+      ctx.restore();
+    }
+    // 雷符师出手：胸前符光一闪
+    if(e.type==='talisman'&&e.atkFlash>0){
+      ctx.save();ctx.globalAlpha=0.55;
+      const gl=ctx.createRadialGradient(e.x,e.y-e.r*0.4,1,e.x,e.y-e.r*0.4,14);
+      gl.addColorStop(0,'rgba(255,235,150,0.9)');
+      gl.addColorStop(1,'rgba(255,200,80,0)');
+      ctx.fillStyle=gl;
+      ctx.beginPath();ctx.arc(e.x,e.y-e.r*0.4,14,0,Math.PI*2);ctx.fill();
+      ctx.restore();
     }
     if(e.flash>0){ctx.save();ctx.globalAlpha=0.9}
     ctx.drawImage(img,e.x-w/2,e.y+e.r-h+bob,w,h);
