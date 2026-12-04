@@ -774,6 +774,8 @@ const ROOM_TYPES=[
 // solidOnly=true 只查挡路障碍；false 连地面障碍（妖火/蛛网）一起查
 function obstAt(g,x,y,r,solidOnly){
   for(const rm of g.rooms){
+    // 先用房间包围盒快速剔除：只检查与查询点相交的房间，房间多时省去大量无谓遍历
+    if(x+r<rm.x||x-r>rm.x+rm.w||y+r<rm.y||y-r>rm.y+rm.h)continue;
     for(const o of rm.obstacles||[]){
       if(o.broken)continue;
       if(solidOnly!==false&&!OBST[o.kind].solid)continue;
@@ -865,16 +867,35 @@ function genFloor(g){
   const startCell={x:randi(2,GRID_W-3),y:randi(2,GRID_H-3)};
   const cells=[startCell];
   const occ=new Set([kk(startCell.x,startCell.y)]);
+  // 统计某格已有的正交邻居数
+  const nbsOf=(x,y)=>DIRS.reduce((n,d)=>n+(occ.has(kk(x+d[0],y+d[1]))?1:0),0);
   let guard=0;
-  while(cells.length<roomCount&&guard<900){
+  while(cells.length<roomCount&&guard<1200){
     guard++;
-    const b=cells[randi(0,cells.length-1)];
-    const dir=pick(DIRS);
-    const nx=b.x+dir[0],ny=b.y+dir[1];
-    if(nx<0||nx>=GRID_W||ny<0||ny>=GRID_H)continue;
-    if(occ.has(kk(nx,ny)))continue;
-    occ.add(kk(nx,ny));
-    cells.push({x:nx,y:ny});
+    // 每步主要从"叶端"（邻居≤1）向外生长，也会在已有分叉点继续冒新枝，
+    // 使整张图朝多个方向伸展、分支多，而不是围着中心堆成一坨
+    const tips=cells.filter(c=>nbsOf(c.x,c.y)<=1);
+    const b=(tips.length&&Math.random()<0.35)?pick(tips):pick(cells);
+    // 打乱方向逐个尝试；新格最多只接 1 个已有邻居，保证是"树枝状"而非"实心团块"
+    const dirs=DIRS.slice().sort(()=>Math.random()-0.5);
+    let placed=false;
+    for(const dir of dirs){
+      const nx=b.x+dir[0],ny=b.y+dir[1];
+      if(nx<0||nx>=GRID_W||ny<0||ny>=GRID_H)continue;
+      if(occ.has(kk(nx,ny)))continue;
+      if(nbsOf(nx,ny)>1)continue;   // 关键：阻止与多个房间贴边，避免聚成一坨/围成环
+      occ.add(kk(nx,ny));cells.push({x:nx,y:ny});placed=true;break;
+    }
+    // 兜底：若所有方向都因"贴邻居"被拒，放宽到最多接 2 个邻居，保证仍能长到目标房间数
+    if(!placed){
+      for(const dir of dirs){
+        const nx=b.x+dir[0],ny=b.y+dir[1];
+        if(nx<0||nx>=GRID_W||ny<0||ny>=GRID_H)continue;
+        if(occ.has(kk(nx,ny)))continue;
+        if(nbsOf(nx,ny)>2)continue;
+        occ.add(kk(nx,ny));cells.push({x:nx,y:ny});placed=true;break;
+      }
+    }
   }
   const rooms=cells.map(c=>({
     gx:c.x,gy:c.y,
@@ -967,9 +988,9 @@ function genFloor(g){
     return pool.length?pick(pool):null;
   };
   const put=(r,id)=>{if(r){assign[r.gx+','+r.gy]=byId(id);r.roomType=byId(id)}};
-  // 宝箱房固定一间；清静石室每层 50% 概率出现一间；商店从第二层起固定有一间
+  // 宝箱房固定一间；清静石室每层 80% 概率出现一间；商店从第二层起固定有一间
   const treasureRoom=pickSpawn();put(treasureRoom,'treasure');
-  const emptyRoom=Math.random()<0.5?pickSpawn():null;
+  const emptyRoom=Math.random()<0.8?pickSpawn():null;
   if(emptyRoom)put(emptyRoom,'empty');
   if(!isBoss){const shopRoom=pickSpawn();put(shopRoom,'shop')}
   // 其余房间按权重随机，保证战斗房为主
@@ -2826,6 +2847,8 @@ function renderRun(g){
     shakeX=rand(-amp,amp);shakeY=rand(-amp,amp);
   }
   ctx.translate(-g.camX+shakeX,-g.camY+shakeY);
+  // 视口裁剪：一屏只显示当前一间房，绘制时跳过屏幕外的房间/障碍/敌人，避免深层房间多时整图重绘造成卡顿
+  const inView=(x,y,w,h)=>x<g.camX+VW+24&&x+w>g.camX-24&&y<g.camY+VH+24&&y+h>g.camY-24;
 
   ctx.fillStyle='#e8e2d2';
   ctx.fillRect(g.camX-10,g.camY-10,VW+20,VH+20);
@@ -2835,6 +2858,7 @@ function renderRun(g){
     floorPat=g._floorPat;
   }
   for(const r of g.rooms){
+    if(!inView(r.gx*CELL_W,r.gy*CELL_H,CELL_W,CELL_H))continue;
     const T=THEMES[r.theme]||THEMES[0];
     ctx.fillStyle=T.wall;
     ctx.fillRect(r.gx*CELL_W,r.gy*CELL_H,CELL_W,CELL_H);
@@ -2845,10 +2869,12 @@ function renderRun(g){
     ctx.fillRect(r.gx*CELL_W+CELL_W-6,r.gy*CELL_H+2,4,CELL_H-4);
   }
   for(const a of g.areas){
+    if(!inView(a.x,a.y,a.w,a.h))continue;
     ctx.fillStyle='#d8d0bd';
     ctx.fillRect(a.x,a.y,a.w,a.h);
   }
   for(const r of g.rooms){
+    if(!inView(r.gx*CELL_W,r.gy*CELL_H,CELL_W,CELL_H))continue;
     const T=THEMES[r.theme]||THEMES[0];
     if(floorPat){
       ctx.fillStyle=floorPat;
@@ -2888,6 +2914,7 @@ function renderRun(g){
   }
 
   for(const d of (g.doors||[])){
+    if(!inView(d.x,d.y,d.w,d.h))continue;
     if(floorPat){
       ctx.fillStyle=floorPat;
       ctx.fillRect(d.x,d.y,d.w,d.h);
@@ -2912,6 +2939,7 @@ function renderRun(g){
 
   // 地面法阵预警：符箓落点、妖王震地范围，都是先出现圈、到点才炸
   for(const z of (g.zones||[])){
+    if(!inView(z.x-z.r,z.y-z.r,z.r*2,z.r*2))continue;
     const k=clamp(z.t/z.delay,0,1);
     const beat=0.55+0.45*Math.sin(performance.now()/90);
     ctx.save();
@@ -2930,10 +2958,11 @@ function renderRun(g){
   const OBST_IMG={rock:IMG.obsRock,pillar:IMG.obsPillar,urn:IMG.obsUrn,fire:IMG.obsFire,web:IMG.obsWeb,barrel:IMG.obsBarrel};
   const OBST_HUE=[0,-16,140,-28,20];
   for(const r of g.rooms){
+    if(!inView(r.x,r.y,r.w,r.h))continue;
     const T=THEMES[r.theme]||THEMES[0];
     const hue=OBST_HUE[r.theme]||0;
     for(const o of (r.obstacles||[])){
-      if(o.broken)continue;
+      if(o.broken||!inView(o.x,o.y,o.w,o.h))continue;
       const cx=o.x+o.w/2,cy=o.y+o.h/2;
       // 妖火两帧交替（170ms 一换），像真的在跳
       const flick=(performance.now()/170|0)%2;
@@ -3037,7 +3066,7 @@ function renderRun(g){
   }
 
   for(const c of g.chests){
-    if(c.open)continue;
+    if(c.open||!inView(c.x-30,c.y-42,60,60))continue;
     if(IMG.chest&&IMG.chest.width){
       const im=IMG.chest,w=im.width,h=im.height;
       ctx.drawImage(im,c.x-w/2,c.y+8-h,w,h);
@@ -3055,6 +3084,7 @@ function renderRun(g){
   }
 
   for(const pk of g.pickups){
+    if(!inView(pk.x-24,pk.y-40,48,56))continue;
     const bob=Math.sin(performance.now()/200+pk.x)*2;
     const key=pk.type==='jade'?'jade':pk.type==='wudao'?'wudao':pk.type;
     const img=IMG[key];
@@ -3131,12 +3161,14 @@ function renderRun(g){
   }
 
   for(const b of g.ebullets){
+    if(!inView(b.x-b.r,b.y-b.r,b.r*2,b.r*2))continue;
     ctx.fillStyle=b.color;
     ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.fill();
     ctx.fillStyle='rgba(255,255,255,0.5)';
     ctx.beginPath();ctx.arc(b.x-b.r*0.25,b.y-b.r*0.25,b.r*0.4,0,Math.PI*2);ctx.fill();
   }
   for(const b of g.bullets){
+    if(!inView(b.x-16,b.y-16,32,32))continue;
     const a=Math.atan2(b.vy,b.vx);
     if(IMG.orb&&IMG.orb.width){
       const oh=10, ow=Math.round(IMG.orb.width*oh/IMG.orb.height);
@@ -3161,7 +3193,7 @@ function renderRun(g){
   }
 
   for(const e of g.enemies){
-    if(e.dead)continue;
+    if(e.dead||!inView(e.x-48,e.y-72,96,110))continue;
     drawEnemy(e,g);
 
   }
