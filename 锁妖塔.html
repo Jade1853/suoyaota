@@ -709,40 +709,67 @@ const OBST={
 };
 const OBST_SIZE={rock:[30,30],pillar:[20,60],urn:[24,26],fire:[24,30],web:[30,22],barrel:[26,26]};
 
-// 预设障碍图案：参照《元气骑士》规律型房间，障碍镜像到四个象限形成对称图案，
-// 而不是逐个随机撒点。槽位 u：0=贴外墙，1=贴中心；四象限镜像摆放。
-const OBST_PATTERNS=[
-  {id:'corners', slots:[0.06]},            // 四角各一
-  {id:'inner',   slots:[0.88]},            // 环抱中心四点
-  {id:'mid',     slots:[0.46]},            // 每象限一点，围成方阵
-  {id:'twin',    slots:[0.06,0.62]},       // 每象限两点，双纵列
-  {id:'ring',    slots:[0.05,0.88]},       // 外圈加内圈，八点
-  {id:'dense',   slots:[0.05,0.46,0.86]}   // 每象限三点，柱阵
-];
-const PATTERN_MAP={
-  normal:['corners','mid','inner'], maze:['ring','dense'], swarm:['corners','mid'],
-  elite:['corners','inner'], treasure:['corners','mid'], shop:['corners','mid'],
-  challenge:['ring','twin'], curse:['inner','mid'], sacrifice:['inner']
-};
-function patternFor(rt){
-  const ids=PATTERN_MAP[rt.id]||['corners','mid'];
-  return OBST_PATTERNS.find(p=>p.id===pick(ids))||OBST_PATTERNS[0];
+// 用户设计的房间障碍布局（2026-12-04 从房间障碍设计器导出，替换掉原先的预设图案）
+// 坐标以房间左上角为原点，接入时直接用 r.x + o.x / r.y + o.y；doors 记录设计时的门洞方向
+const ROOM_LAYOUTS=[{"name":"布局1","obstacles":[{"kind":"rock","x":252,"y":128},{"kind":"urn","x":0,"y":0},{"kind":"urn","x":0,"y":262},{"kind":"urn","x":512,"y":0},{"kind":"urn","x":512,"y":262},{"kind":"pillar","x":24,"y":7},{"kind":"pillar","x":16,"y":231},{"kind":"pillar","x":496,"y":231},{"kind":"pillar","x":496,"y":7},{"kind":"pillar","x":40,"y":23},{"kind":"pillar","x":56,"y":39},{"kind":"pillar","x":72,"y":55},{"kind":"pillar","x":32,"y":215},{"kind":"pillar","x":48,"y":199},{"kind":"pillar","x":480,"y":215},{"kind":"pillar","x":464,"y":199},{"kind":"pillar","x":448,"y":183},{"kind":"pillar","x":64,"y":183},{"kind":"pillar","x":480,"y":23},{"kind":"pillar","x":464,"y":39},{"kind":"pillar","x":448,"y":55},{"kind":"rock","x":253,"y":49},{"kind":"rock","x":253,"y":73},{"kind":"rock","x":253,"y":97},{"kind":"rock","x":253,"y":161},{"kind":"rock","x":253,"y":193},{"kind":"rock","x":221,"y":129},{"kind":"rock","x":189,"y":129},{"kind":"rock","x":285,"y":129},{"kind":"rock","x":317,"y":129}],"doors":{"up":true,"down":true,"left":true,"right":true}},{"name":"布局2","obstacles":[{"kind":"rock","x":133,"y":41},{"kind":"rock","x":165,"y":41},{"kind":"rock","x":197,"y":41},{"kind":"rock","x":101,"y":65},{"kind":"rock","x":301,"y":41},{"kind":"rock","x":101,"y":185},{"kind":"rock","x":133,"y":209},{"kind":"rock","x":165,"y":209},{"kind":"rock","x":197,"y":209},{"kind":"rock","x":301,"y":209},{"kind":"rock","x":333,"y":209},{"kind":"rock","x":365,"y":209},{"kind":"rock","x":333,"y":41},{"kind":"rock","x":365,"y":41},{"kind":"rock","x":397,"y":65},{"kind":"rock","x":397,"y":185},{"kind":"web","x":269,"y":45},{"kind":"web","x":237,"y":45},{"kind":"web","x":237,"y":213},{"kind":"web","x":269,"y":213},{"kind":"web","x":397,"y":117},{"kind":"web","x":397,"y":149},{"kind":"web","x":101,"y":117},{"kind":"web","x":101,"y":149},{"kind":"barrel","x":239,"y":115},{"kind":"barrel","x":271,"y":115},{"kind":"barrel","x":239,"y":147},{"kind":"barrel","x":271,"y":147},{"kind":"urn","x":0,"y":0},{"kind":"urn","x":0,"y":262},{"kind":"urn","x":512,"y":0},{"kind":"urn","x":512,"y":259},{"kind":"pillar","x":104,"y":207},{"kind":"pillar","x":104,"y":39},{"kind":"pillar","x":400,"y":39},{"kind":"pillar","x":400,"y":207}],"doors":{"up":true,"down":true,"left":true,"right":true}},{"name":"布局3","obstacles":[{"kind":"fire","x":24,"y":28},{"kind":"fire","x":24,"y":236},{"kind":"fire","x":488,"y":236},{"kind":"fire","x":488,"y":20},{"kind":"fire","x":304,"y":84},{"kind":"fire","x":208,"y":84},{"kind":"fire","x":208,"y":180},{"kind":"fire","x":304,"y":180},{"kind":"web","x":237,"y":85},{"kind":"web","x":269,"y":85},{"kind":"web","x":205,"y":117},{"kind":"web","x":205,"y":149},{"kind":"web","x":301,"y":117},{"kind":"web","x":301,"y":149},{"kind":"web","x":237,"y":181},{"kind":"web","x":269,"y":181},{"kind":"barrel","x":159,"y":51},{"kind":"barrel","x":159,"y":211},{"kind":"barrel","x":351,"y":211},{"kind":"barrel","x":351,"y":51},{"kind":"rock","x":157,"y":81},{"kind":"rock","x":157,"y":177},{"kind":"rock","x":205,"y":209},{"kind":"rock","x":301,"y":209},{"kind":"rock","x":349,"y":177},{"kind":"rock","x":349,"y":81},{"kind":"rock","x":301,"y":49},{"kind":"rock","x":205,"y":49}],"doors":{"up":true,"down":true,"left":true,"right":true}},{"name":"布局4","obstacles":[{"kind":"barrel","x":0,"y":227},{"kind":"barrel","x":47,"y":227},{"kind":"barrel","x":95,"y":227},{"kind":"barrel","x":143,"y":227},{"kind":"barrel","x":191,"y":227},{"kind":"barrel","x":319,"y":227},{"kind":"barrel","x":367,"y":227},{"kind":"barrel","x":415,"y":227},{"kind":"barrel","x":463,"y":227},{"kind":"barrel","x":510,"y":227},{"kind":"barrel","x":0,"y":27},{"kind":"barrel","x":47,"y":27},{"kind":"barrel","x":95,"y":27},{"kind":"barrel","x":143,"y":27},{"kind":"barrel","x":191,"y":27},{"kind":"barrel","x":319,"y":27},{"kind":"barrel","x":367,"y":27},{"kind":"barrel","x":415,"y":27},{"kind":"barrel","x":463,"y":27},{"kind":"barrel","x":510,"y":27},{"kind":"web","x":21,"y":237},{"kind":"web","x":69,"y":237},{"kind":"web","x":117,"y":237},{"kind":"web","x":165,"y":237},{"kind":"web","x":341,"y":237},{"kind":"web","x":389,"y":237},{"kind":"web","x":437,"y":237},{"kind":"web","x":485,"y":237},{"kind":"fire","x":216,"y":228},{"kind":"fire","x":256,"y":228},{"kind":"fire","x":296,"y":228},{"kind":"fire","x":216,"y":28},{"kind":"fire","x":256,"y":28},{"kind":"fire","x":296,"y":28},{"kind":"web","x":21,"y":37},{"kind":"web","x":69,"y":37},{"kind":"web","x":117,"y":37},{"kind":"web","x":165,"y":37},{"kind":"web","x":341,"y":37},{"kind":"web","x":389,"y":37},{"kind":"web","x":437,"y":37},{"kind":"web","x":485,"y":37},{"kind":"rock","x":0,"y":257},{"kind":"rock","x":506,"y":257},{"kind":"rock","x":506,"y":0},{"kind":"rock","x":0,"y":0},{"kind":"urn","x":0,"y":59},{"kind":"urn","x":0,"y":83},{"kind":"urn","x":0,"y":179},{"kind":"urn","x":0,"y":203},{"kind":"urn","x":512,"y":179},{"kind":"urn","x":512,"y":203},{"kind":"urn","x":512,"y":59},{"kind":"urn","x":512,"y":83},{"kind":"pillar","x":192,"y":55},{"kind":"pillar","x":320,"y":55},{"kind":"pillar","x":192,"y":183},{"kind":"pillar","x":320,"y":183}],"doors":{"up":false,"down":false,"left":true,"right":true}},{"name":"布局5","obstacles":[{"kind":"urn","x":0,"y":0},{"kind":"urn","x":0,"y":19},{"kind":"urn","x":0,"y":43},{"kind":"urn","x":0,"y":67},{"kind":"urn","x":0,"y":91},{"kind":"urn","x":0,"y":115},{"kind":"urn","x":0,"y":139},{"kind":"urn","x":0,"y":163},{"kind":"urn","x":0,"y":187},{"kind":"urn","x":0,"y":211},{"kind":"urn","x":0,"y":235},{"kind":"urn","x":0,"y":259},{"kind":"urn","x":512,"y":262},{"kind":"urn","x":512,"y":235},{"kind":"urn","x":512,"y":211},{"kind":"urn","x":512,"y":187},{"kind":"urn","x":512,"y":163},{"kind":"urn","x":512,"y":139},{"kind":"urn","x":512,"y":115},{"kind":"urn","x":512,"y":91},{"kind":"urn","x":512,"y":67},{"kind":"urn","x":512,"y":43},{"kind":"urn","x":512,"y":19},{"kind":"urn","x":512,"y":0},{"kind":"web","x":21,"y":0},{"kind":"web","x":21,"y":21},{"kind":"web","x":21,"y":45},{"kind":"web","x":21,"y":69},{"kind":"web","x":21,"y":93},{"kind":"web","x":21,"y":117},{"kind":"web","x":21,"y":141},{"kind":"web","x":21,"y":165},{"kind":"web","x":21,"y":189},{"kind":"web","x":21,"y":213},{"kind":"web","x":21,"y":237},{"kind":"web","x":21,"y":261},{"kind":"web","x":485,"y":0},{"kind":"web","x":485,"y":21},{"kind":"web","x":485,"y":45},{"kind":"web","x":485,"y":69},{"kind":"web","x":485,"y":93},{"kind":"web","x":485,"y":117},{"kind":"web","x":485,"y":141},{"kind":"web","x":485,"y":165},{"kind":"web","x":485,"y":189},{"kind":"web","x":485,"y":213},{"kind":"web","x":485,"y":237},{"kind":"web","x":485,"y":261},{"kind":"fire","x":80,"y":0},{"kind":"fire","x":80,"y":44},{"kind":"fire","x":80,"y":92},{"kind":"fire","x":80,"y":156},{"kind":"fire","x":80,"y":212},{"kind":"fire","x":80,"y":264},{"kind":"barrel","x":79,"y":123},{"kind":"fire","x":432,"y":0},{"kind":"fire","x":432,"y":44},{"kind":"fire","x":432,"y":92},{"kind":"fire","x":432,"y":260},{"kind":"fire","x":432,"y":212},{"kind":"fire","x":432,"y":164},{"kind":"barrel","x":431,"y":123},{"kind":"rock","x":109,"y":121},{"kind":"rock","x":397,"y":121}],"doors":{"up":true,"down":true,"left":false,"right":false}},{"name":"布局6","obstacles":[],"doors":{"up":true,"down":true,"left":true,"right":true}}];
+function roomDoorFlags(r,doors){
+  const f={up:false,down:false,left:false,right:false};
+  for(const d of doors||[]){
+    if(d.a!==r&&d.b!==r)continue;
+    const dx=d.x+d.w/2,dy=d.y+d.h/2;
+    if(dx>r.cx)f.right=true;
+    else if(dx<r.cx)f.left=true;
+    else if(dy>r.cy)f.down=true;
+    else f.up=true;
+  }
+  return f;
 }
-
+function layoutFor(r,doors){
+  if(r.isStart||r.bossRoom)return 5;
+  const id=r.roomType&&r.roomType.id;
+  if(id==='shop'||id==='empty')return 5;
+  const f=roomDoorFlags(r,doors);
+  // 优先选与房间实际门洞一致的布局：布局4是横向通道，布局5是纵向通道，其余是四门全开
+  let pool=[];
+  for(let i=0;i<5;i++){
+    const d=ROOM_LAYOUTS[i].doors;
+    if(d&&['up','down','left','right'].every(k=>!!d[k]===!!f[k]))pool.push(i);
+  }
+  if(!pool.length)pool=[0,1,2];
+  if((id==='maze'||id==='treasure')&&pool.includes(1))pool=[1];
+  else if(id==='swarm'&&pool.includes(3))pool=[3];
+  else if((id==='challenge'||id==='curse'||id==='sacrifice')&&pool.includes(2))pool=[2];
+  return pick(pool);
+}
+function doorClearRects(r,doors){
+  const out=[];
+  for(const d of doors||[]){
+    if(d.a!==r&&d.b!==r)continue;
+    const dx=d.x+d.w/2,dy=d.y+d.h/2;
+    let x=d.x,y=d.y,w=d.w,h=d.h;
+    if(dx>r.cx){x-=44;w+=44}
+    else if(dx<r.cx){w+=44}
+    else if(dy>r.cy){y-=44;h+=44}
+    else{h+=44}
+    out.push({x,y,w,h});
+  }
+  return out;
+}
 // 房间玩法类型：参照以撒的房间规则来区分，而不只是改敌人数量
-// special 字段决定房间的特殊规则；layout 决定障碍摆放样式
+// special 字段决定房间的特殊规则；障碍摆放统一使用用户设计的 ROOM_LAYOUTS
 const ROOM_TYPES=[
-  {id:'normal',   name:'寻常石室',weight:4,  special:'normal',   layout:'scatter', kinds:['rock','pillar','urn'],     enemies:[3,5],chest:0.3, hpMul:1,   dmgMul:1},
-  {id:'maze',     name:'乱石迷阵',weight:2,  special:'normal',   layout:'ring',    kinds:['rock','rock','pillar'],    enemies:[2,4],chest:0.35,hpMul:1,   dmgMul:1},
-  {id:'swarm',    name:'群妖巢穴',weight:2,  special:'normal',   layout:'frame',   kinds:['web','web','rock'],        enemies:[6,8],chest:0.3, hpMul:0.7, dmgMul:0.85},
-  {id:'elite',    name:'妖将驻守',weight:2,  special:'normal',   layout:'corners', kinds:['pillar','rock'],           enemies:[2,2],chest:1,   hpMul:1.9, dmgMul:1.4},
-  {id:'treasure', name:'丹房宝库',weight:2,  special:'treasure', layout:'corners', kinds:['urn','urn','rock'],        enemies:[0,1],chest:2,   hpMul:1,   dmgMul:1},
-  {id:'shop',     name:'云游货栈',weight:1.6,special:'shop',     layout:'corners', kinds:['urn','pillar'],            enemies:[0,0],chest:0,   hpMul:1,   dmgMul:1},
-  {id:'challenge',name:'试炼斗场',weight:1.8,special:'challenge',layout:'frame',   kinds:['pillar','fire'],           enemies:[0,0],chest:2,   hpMul:1,   dmgMul:1},
-  {id:'curse',    name:'诅咒凶室',weight:1.5,special:'curse',    layout:'scatter', kinds:['fire','fire','rock'],       enemies:[2,3],chest:2,   hpMul:1.1, dmgMul:1.1},
-  {id:'sacrifice',name:'血祭之地',weight:1.5,special:'sacrifice',layout:'altar',   kinds:['pillar'],                   enemies:[1,2],chest:0,   hpMul:1,   dmgMul:1},
-  {id:'empty',    name:'清静石室',weight:1.5,special:'empty',    layout:'empty',   kinds:[],                           enemies:[0,0],chest:0,   hpMul:1,   dmgMul:1}
+  {id:'normal',   name:'寻常石室',weight:4,  special:'normal',   enemies:[3,5],chest:0.3, hpMul:1,   dmgMul:1},
+  {id:'maze',     name:'乱石迷阵',weight:2,  special:'normal',   enemies:[2,4],chest:0.35,hpMul:1,   dmgMul:1},
+  {id:'swarm',    name:'群妖巢穴',weight:2,  special:'normal',   enemies:[6,8],chest:0.3, hpMul:0.7, dmgMul:0.85},
+  {id:'elite',    name:'妖将驻守',weight:2,  special:'normal',   enemies:[2,2],chest:1,   hpMul:1.9, dmgMul:1.4},
+  {id:'treasure', name:'丹房宝库',weight:2,  special:'treasure', enemies:[0,1],chest:2,   hpMul:1,   dmgMul:1},
+  {id:'shop',     name:'云游货栈',weight:1.6,special:'shop',     enemies:[0,0],chest:0,   hpMul:1,   dmgMul:1},
+  {id:'challenge',name:'试炼斗场',weight:1.8,special:'challenge',enemies:[0,0],chest:2,   hpMul:1,   dmgMul:1},
+  {id:'curse',    name:'诅咒凶室',weight:1.5,special:'curse',    enemies:[2,3],chest:2,   hpMul:1.1, dmgMul:1.1},
+  {id:'sacrifice',name:'血祭之地',weight:1.5,special:'sacrifice',enemies:[1,2],chest:0,   hpMul:1,   dmgMul:1},
+  {id:'empty',    name:'清静石室',weight:1.5,special:'empty',    enemies:[0,0],chest:0,   hpMul:1,   dmgMul:1}
 ];
+// 障碍摆放统一使用上面的用户布局 ROOM_LAYOUTS，不再使用旧预设图案
 
 // solidOnly=true 只查挡路障碍；false 连地面障碍（妖火/蛛网）一起查
 function obstAt(g,x,y,r,solidOnly){
@@ -774,48 +801,23 @@ function makeObst(kind,x,y){
   return {kind:kind,x:x,y:y,w:sz[0],h:sz[1],hp:hp,maxHp:hp,broken:false,flash:0,pulse:rand(0,6.28)};
 }
 
-function genObstacles(r){
+function genObstacles(r,doors){
   if(r.isStart)return[];
   const obs=[];
-  if(r.bossRoom){
-    obs.push(makeObst('pillar',r.cx-150,r.cy-104));
-    obs.push(makeObst('pillar',r.cx+124,r.cy-104));
-    obs.push(makeObst('pillar',r.cx-150,r.cy+72));
-    obs.push(makeObst('pillar',r.cx+124,r.cy+72));
-    return obs;
+  const lay=ROOM_LAYOUTS[layoutFor(r,doors)]||ROOM_LAYOUTS[0];
+  const clear=doorClearRects(r,doors);
+  // 直接套用用户在设计器里摆好的坐标，只剔除会堵住实际门洞的障碍
+  for(const o of lay.obstacles){
+    const sz=OBST_SIZE[o.kind];if(!sz)continue;
+    const x=r.x+o.x,y=r.y+o.y;
+    if(clear.some(d=>x<d.x+d.w+4&&x+sz[0]+4>d.x&&y<d.y+d.h+4&&y+sz[1]+4>d.y))continue;
+    obs.push(makeObst(o.kind,x,y));
   }
-  const rt=r.roomType||ROOM_TYPES[0];
-  if(rt.layout==='empty')return obs;
-  // 献祭房：正中一座血祭坛，四周立柱
-  if(rt.layout==='altar'){
-    obs.push(makeObst('urn',r.cx-20,r.cy-20));
-    for(const [dx,dy] of [[-150,-96],[126,-96],[-150,64],[126,64]])obs.push(makeObst('pillar',r.cx+dx,r.cy+dy));
-    obs[0].altar=true;
-    return obs;
-  }
-  // 中心十字通道（门洞进出路线）保持畅通，障碍镜像摆放在四个象限
-  const safeX=DOOR/2+22,safeY=DOOR/2+22;
-  const pad=22;
-  const xr=[[r.x+pad,r.cx-safeX],[r.cx+safeX,r.x+r.w-pad]];
-  const yr=[[r.y+pad,r.cy-safeY],[r.cy+safeY,r.y+r.h-pad]];
-  const pat=patternFor(rt);
-  const kinds=rt.kinds.length?rt.kinds:['rock'];
-  // 每个象限内按槽位 u 放置，四个象限做镜像，得到左右/上下对称的图案
-  for(let qi=0;qi<4;qi++){
-    const [xa,xb]=xr[qi%2], [ya,yb]=yr[Math.floor(qi/2)];
-    const flipX=qi%2===1, flipY=qi>=2;
-    for(let si=0;si<pat.slots.length;si++){
-      const u=pat.slots[si];
-      // 槽位按种类轮转，保证对称位置上障碍种类一致，图案才整齐
-      const kind=kinds[si%kinds.length];
-      const sz=OBST_SIZE[kind];
-      // u 在象限内的宽度范围映射到障碍左上角
-      const ax=xa+u*(xb-xa-sz[0]);
-      const ay=ya+u*(yb-ya-sz[1]);
-      const x=flipX?(r.x+r.w-pad-(ax-xa)-sz[0]):ax;
-      const y=flipY?(r.y+r.h-pad-(ay-ya)-sz[1]):ay;
-      const o=makeObst(kind,x,y);
-      if(!obs.some(q=>o.x<q.x+q.w+4&&o.x+o.w+4>q.x&&o.y<q.y+q.h+4&&o.y+o.h+4>q.y))obs.push(o);
+  // 血祭之地保留献祭机制：中央一座血祭坛，障碍仍用用户布局
+  if(r.roomType&&r.roomType.id==='sacrifice'){
+    const ax=r.cx-12,ay=r.cy-13;
+    if(!obs.some(q=>ax<q.x+q.w&&ax+24>q.x&&ay<q.y+q.h&&ay+26>q.y)){
+      const a=makeObst('urn',ax,ay);a.altar=true;obs.push(a);
     }
   }
   return obs;
@@ -985,7 +987,7 @@ function genFloor(g){
     const tp=floorThemePool(g.floor);
     r.theme=r.bossRoom?tp[tp.length-1]:pick(tp);
     if(!r.roomType&&!r.isStart&&!r.bossRoom)r.roomType=byId('normal');
-    r.obstacles=genObstacles(r);
+    r.obstacles=genObstacles(r,doors);
   }
   const weekMul=(1+0.55*(g.week-1))*(1+0.10*(g.floor-1))*floorStrMul(g.floor);
   const putChest=(r)=>{
