@@ -255,6 +255,56 @@ function mishuCanLearn(g,m){return mishuRealmOK(g,m)&&mishuPreOK(m)&&mishuAttrOK
 function mishuLsCost(id){const m=MISHU_BY_ID[id];if(!m)return 0;return Math.round(JINGJIE[m.r].ls*MISHU_TIER[m.t].ls/10)*10}
 function mishuWudaoCost(id){const m=MISHU_BY_ID[id];return m?JINGJIE[m.r].cost:0}
 
+// ===== 秘术图鉴 / 效果预览 =====
+// 参悟过 = 有过答题进度或已修成；没参悟过的条目，图鉴里名字与前置一律显示“？”
+function mishuSeen(id){return mishuLearned(id)||mishuProg(id)>0}
+function mishuShowName(id){return mishuSeen(id)?mishuName(id):'？'}
+function mishuPreText(id,withMark){
+  const m=MISHU_BY_ID[id];if(!m)return '';
+  if(!(m.pre||[]).length)return '无';
+  return m.pre.map(p=>{
+    const nm=mishuSeen(p)?mishuName(p):'？';
+    return withMark?nm+(mishuLearned(p)?'✓':'✗'):nm;
+  }).join(' + ');
+}
+// 效果随境界：伤害倍率与正向百分比按 K 放大；冷却、半径、持续、层数不变
+function effectK(realm){return 1+0.12*Math.max(0,Math.min(JINGJIE.length-1,realm))}
+function fmtNum(v){const r=Math.round(v*10)/10;return Math.abs(r-Math.round(r))<0.05?String(Math.round(r)):r.toFixed(1)}
+function scaleEffectText(text,realm){
+  const K=effectK(realm);
+  let out=String(text||'').replace(/(\d+(?:\.\d+)?)\s*倍攻击/g,(s,n)=>fmtNum(parseFloat(n)*K)+'倍攻击');
+  out=out.replace(/([^，。；、]{0,5})(\d+(?:\.\d+)?)%/g,(s,pre,n)=>{
+    // 代价类不随境界放大：耗血、代价、移速惩罚、降低、损失
+    if(/耗|代价|移速\s*-|降低|损失/.test(pre))return s;
+    return pre+fmtNum(parseFloat(n)*K)+'%';
+  });
+  return out;
+}
+// 八境界效果表，供介绍卡与图鉴详情使用
+function mishuEffectRows(id){
+  const m=MISHU_BY_ID[id];if(!m)return [];
+  const rows=[];
+  for(let r=0;r<JINGJIE.length;r++)rows.push({r:r,name:JINGJIE[r].name,text:scaleEffectText(m.d,r)});
+  return rows;
+}
+// 功法效果：按现有 applyGongfaEffect 的实际数值写，只有木系随境界变
+function gongfaEffectText(gfid,realm){
+  const ak=gongfaAttr(gfid),ji=realm;
+  if(ak==='jin')return '攻击 +15%，法球射程 +18%';
+  if(ak==='mu')return '击杀小妖回复 '+(2+ji)+' 点气血';
+  if(ak==='shui')return '移速 +10%，瞬身冷却 -0.2 秒';
+  if(ak==='huo')return '法球命中附加灼烧，2 秒内每秒 10% 攻击';
+  if(ak==='tu')return '气血上限 +10%，受到伤害 -10%';
+  if(ak==='xie')return '开启邪修：杀怪升修为，理智持续下降';
+  return '';
+}
+function gongfaEffectRows(gfid){
+  const ak=gongfaAttr(gfid),rows=[];
+  for(let r=0;r<JINGJIE.length;r++)rows.push({r:r,name:JINGJIE[r].name,text:gongfaEffectText(gfid,r),same:ak!=='mu'});
+  return rows;
+}
+
+
 // 理智值：满100，杀怪降低；50%后操作键混乱，0默认死亡
 const LIZHI_MAX=100;
 const LIZHI_KILL_COST=2; // 杀一只小怪理智降
@@ -707,6 +757,9 @@ const keys={};
 addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;keys[e.code]=true;
   if(e.key==='Tab')e.preventDefault();
   if(e.key==='Escape'&&scene==='run'){
+    // 修成介绍卡与图鉴先吃掉 ESC
+    if(game&&game.intro){game.intro=null;e.preventDefault();return}
+    if(game&&game.mbook){game.mbook=null;e.preventDefault();return}
     // 法诀盘与参悟面板优先吃掉 ESC
     if(game&&game.fajue){game.fajue=null;e.preventDefault();return}
     // 参悟面板打开时，ESC 交给面板自己处理，不切换全局暂停
@@ -744,6 +797,23 @@ canvas.addEventListener('mousedown',e=>{
   mouse.down=true;
   updateMousePos(e);
   if(scene==='run'&&game){
+    if(game.intro){game.intro=null;mouse.down=false;beep(520,0.06,'triangle',0.04);return}
+    if(game.mbook){
+      for(const b of mbookCatBtns){
+        if(hitBtn(b)){game.mbook.cat=b.i;game.mbook.sel=0;game.mbook.top=0;beep(560,0.05,'triangle',0.04);mouse.down=false;return}
+      }
+      for(const b of mbookItemBtns){
+        if(hitBtn(b)){
+          game.mbook.sel=b.i;
+          const n=mbookEntries(MBOOK_CATS[game.mbook.cat]).length;
+          if(game.mbook.sel<game.mbook.top)game.mbook.top=game.mbook.sel;
+          if(game.mbook.sel>=game.mbook.top+MBOOK_ROWS)game.mbook.top=game.mbook.sel-MBOOK_ROWS+1;
+          game.mbook.top=Math.max(0,Math.min(game.mbook.top,Math.max(0,n-MBOOK_ROWS)));
+          beep(480,0.04,'triangle',0.03);mouse.down=false;return;
+        }
+      }
+      mouse.down=false;return;
+    }
     if(game.showHelp){game.showHelp=false;paused=!!game._pauseHold;return}
     // 法诀盘：点击卡片施放，点空白处只收起不射击
     if(game.fajue){
@@ -2000,6 +2070,8 @@ function trainGongfa(g,gfid){
   applyGongfaEffect(g,gfid);
   g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.5,text:'修炼《'+gongfaName(gfid)+'》成',color:'#ffd76a'});
   beep(880,0.2,'triangle',0.08);
+  // 修成先弹介绍卡，讲清效果、条件与各境界变化
+  openIntro(g,'gongfa',gfid);
   // 修炼后只获得突破资格，需在参悟面板按 B 或点击按钮手动突破
   return true;
 }
@@ -2024,6 +2096,7 @@ function trainMishu(g,id){
   g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.6,text:'修成《'+m.n+'》',color:mishuTier(id).color});
   g.fx.push({type:'ring',x:g.player.x,y:g.player.y-8,r:4,max:28,color:mishuTier(id).color,t:0.5});
   beep(880,0.2,'triangle',0.08);
+  openIntro(g,'mishu',id);
   return true;
 }
 
@@ -2459,6 +2532,247 @@ function drawMeditate(g){
   }
 }
 
+// ===== 秘术图鉴（M 键）=====
+const MBOOK_CATS=[
+  {k:'',n:'通用',c:'#c8b890'},
+  {k:'jin',n:'金',c:'#e8d48a'},
+  {k:'mu',n:'木',c:'#7fc47f'},
+  {k:'shui',n:'水',c:'#7fb8e8'},
+  {k:'huo',n:'火',c:'#e87f5f'},
+  {k:'tu',n:'土',c:'#c8a878'},
+  {k:'xie',n:'邪',c:'#b266ff'}
+];
+const MBOOK_ROWS=7;
+let mbookCatBtns=[],mbookItemBtns=[];
+function mbookEntries(cat){return MISHU.filter(m=>(m.at||'')===cat.k)}
+function openMbook(g){
+  g.mbook={cat:0,sel:0,top:0};
+  const first=mbookEntries(MBOOK_CATS[0]);
+  for(let i=0;i<first.length;i++)if(first[i].imp){g.mbook.sel=i;g.mbook.top=Math.max(0,i-3);break}
+  beep(620,0.08,'triangle',0.05);
+}
+function updateMbook(g,dt){
+  const b=g.mbook;if(!b)return;
+  if(keys['m']){keys['m']=false;g.mbook=null;beep(420,0.06,'triangle',0.04);return}
+  let dirty=false;
+  if((keys['arrowleft']||keys['a'])&&!g._mbCatHeld){
+    g._mbCatHeld=true;b.cat=(b.cat+MBOOK_CATS.length-1)%MBOOK_CATS.length;
+    b.sel=0;b.top=0;dirty=true;beep(560,0.05,'triangle',0.04);
+  }
+  if((keys['arrowright']||keys['d'])&&!g._mbCatHeld){
+    g._mbCatHeld=true;b.cat=(b.cat+1)%MBOOK_CATS.length;
+    b.sel=0;b.top=0;dirty=true;beep(560,0.05,'triangle',0.04);
+  }
+  if(!(keys['arrowleft']||keys['a']||keys['arrowright']||keys['d']))g._mbCatHeld=false;
+  const list=mbookEntries(MBOOK_CATS[b.cat]);
+  if(list.length){
+    if((keys['arrowup']||keys['w'])&&!g._mbRowHeld){
+      g._mbRowHeld=true;b.sel=(b.sel+list.length-1)%list.length;dirty=true;beep(480,0.04,'triangle',0.03);
+    }
+    if((keys['arrowdown']||keys['s'])&&!g._mbRowHeld){
+      g._mbRowHeld=true;b.sel=(b.sel+1)%list.length;dirty=true;beep(480,0.04,'triangle',0.03);
+    }
+    if(!(keys['arrowup']||keys['w']||keys['arrowdown']||keys['s']))g._mbRowHeld=false;
+    // 选中项滚进可见区，越界自动翻页
+    if(dirty){
+      if(b.sel<b.top)b.top=b.sel;
+      if(b.sel>=b.top+MBOOK_ROWS)b.top=b.sel-MBOOK_ROWS+1;
+      b.top=Math.max(0,Math.min(b.top,Math.max(0,list.length-MBOOK_ROWS)));
+    }
+  }
+  if(keys['escape']){keys['escape']=false;g.mbook=null;return}
+}
+function drawMbook(g){
+  const b=g.mbook;if(!b)return;
+  mbookCatBtns=[];mbookItemBtns=[];
+  ctx.fillStyle='rgba(6,4,10,0.90)';ctx.fillRect(0,0,VW,VH);
+  const px=14,py=10,pw=540,ph=300;
+  ctx.fillStyle='rgba(18,14,26,0.98)';roundRect(px,py,pw,ph,10);ctx.fill();
+  ctx.strokeStyle='#c8a860';ctx.lineWidth=1.5;roundRect(px+0.75,py+0.75,pw-1.5,ph-1.5,10);ctx.stroke();ctx.lineWidth=1;
+  drawTextCenter('秘 术 图 鉴',py+19,'#ffe9a8',14,true);
+  const seenN=MISHU.filter(m=>mishuSeen(m.id)).length;
+  ctx.font=font(7.5);ctx.fillStyle='#8a8496';ctx.textAlign='right';
+  ctx.fillText('已参悟 '+seenN+'/'+MISHU.length+' · ？为未参悟',px+pw-12,py+18);
+  ctx.textAlign='left';
+  // 分类
+  const cat=MBOOK_CATS[b.cat];
+  MBOOK_CATS.forEach((c,i)=>{
+    const cw=70,ch=17,gap=3.5;
+    const x=px+8+i*(cw+gap),y=py+28;
+    const on=i===b.cat;
+    ctx.fillStyle=on?'rgba(88,70,44,0.85)':'rgba(30,27,42,0.6)';
+    roundRect(x,y,cw,ch,4);ctx.fill();
+    ctx.strokeStyle=on?c.c:'#403a4c';roundRect(x+0.5,y+0.5,cw-1,ch-1,4);ctx.stroke();
+    ctx.font=font(8.5,true);ctx.fillStyle=on?'#ffe9c0':'#9b93a6';ctx.textAlign='center';
+    ctx.fillText(c.n+' '+mbookEntries(c).length,x+cw/2,y+11.5);
+    ctx.textAlign='left';
+    mbookCatBtns.push({x:x,y:y,w:cw,h:ch,i:i});
+  });
+  const list=mbookEntries(cat);
+  const listX=px+14,listY=py+52,rowH=25,listW=226;
+  if(!list.length){
+    ctx.font=font(9);ctx.fillStyle='#8a8496';ctx.textAlign='center';
+    ctx.fillText('此系暂无秘术',listX+listW/2,listY+80);ctx.textAlign='left';
+  }
+  for(let r=0;r<MBOOK_ROWS;r++){
+    const i=b.top+r;if(i>=list.length)break;
+    const m=list[i];const y=listY+r*rowH;const sel=i===b.sel;
+    const seen=mishuSeen(m.id),learned=mishuLearned(m.id);
+    ctx.fillStyle=sel?'rgba(90,72,50,0.65)':'rgba(28,25,38,0.55)';
+    roundRect(listX,y,listW,rowH-3,4);ctx.fill();
+    if(sel){ctx.strokeStyle=MISHU_TIER[m.t].color;ctx.lineWidth=1.5;roundRect(listX+0.5,y+0.5,listW-1,rowH-4,4);ctx.stroke();ctx.lineWidth=1}
+    // 阶位徽记
+    ctx.fillStyle=MISHU_TIER[m.t].color;
+    roundRect(listX+6,y+5,13,13,3);ctx.fill();
+    ctx.font=font(8,true);ctx.fillStyle='#14101a';ctx.textAlign='center';
+    ctx.fillText(MISHU_TIER[m.t].name,listX+12.5,y+14.5);
+    // 名称：没参悟过就是“？”
+    ctx.textAlign='left';
+    ctx.font=font(9.5,true);
+    ctx.fillStyle=learned?'#7fe0b0':(seen?MISHU_TIER[m.t].color:'#6f687c');
+    ctx.fillText(seen?m.n:'？',listX+24,y+15);
+    ctx.font=font(7.5);ctx.fillStyle='#8a8496';ctx.textAlign='right';
+    let st='';
+    if(!m.imp)st='未现世';
+    else if(learned)st='已修成';
+    else if(seen)st=mishuProg(m.id)+'/'+mishuFull(m);
+    else st='未参悟';
+    ctx.fillText(st,listX+listW-7,y+14.5);
+    ctx.textAlign='left';
+    mbookItemBtns.push({x:listX,y:y,w:listW,h:rowH-3,i:i});
+  }
+  // 滚动提示
+  if(list.length>MBOOK_ROWS){
+    ctx.font=font(7);ctx.fillStyle='#6b6274';ctx.textAlign='center';
+    ctx.fillText((b.top>0?'▲ ':'')+(b.top+MBOOK_ROWS<list.length?'▼ 上下滚动':'')+'  '+((b.top+1)+'-'+Math.min(list.length,b.top+MBOOK_ROWS))+'/'+list.length,listX+listW/2,py+ph-10);
+    ctx.textAlign='left';
+  }
+  // 右侧详情
+  const dx=listX+listW+12,dy=py+52,dw=px+pw-dx-12;
+  ctx.fillStyle='rgba(26,22,36,0.6)';roundRect(dx,dy,dw,ph-64,6);ctx.fill();
+  const cur=list[Math.min(b.sel,list.length-1)];
+  if(cur){
+    const seen=mishuSeen(cur.id),learned=mishuLearned(cur.id);
+    const tc=MISHU_TIER[cur.t].color;
+    ctx.font=font(12,true);ctx.fillStyle=learned?'#7fe0b0':(seen?tc:'#8a8496');ctx.textAlign='left';
+    ctx.fillText(seen?'《'+cur.n+'》':'？',dx+10,dy+18);
+    ctx.font=font(7.5);ctx.fillStyle='#9b93a6';
+    ctx.fillText(MISHU_TIER[cur.t].name+'阶 · '+(cur.ty==='p'?'被动':'主动')+' · '+mishuAttrName(cur.id)+' · '+JINGJIE[cur.r].name+'期',dx+10,dy+31);
+    // 前置
+    ctx.fillStyle='#8a8496';
+    ctx.fillText('前置：'+(seen?mishuPreText(cur.id,true):mishuPreText(cur.id,true)),dx+10,dy+44);
+    ctx.fillStyle='#8a8496';
+    if(!cur.imp){
+      ctx.fillText('灵石 '+mishuLsCost(cur.id)+' · 共 '+mishuFull(cur)+' 题 · 每题悟道 '+mishuWudaoCost(cur.id),dx+10,dy+57);
+    }else if(learned){
+      ctx.fillStyle='#7fe0b0';ctx.fillText('已修成 · 永久生效、跨局常驻',dx+10,dy+57);
+    }else{
+      ctx.fillText('灵石 '+mishuLsCost(cur.id)+' · 共 '+mishuFull(cur)+' 题 · 每题悟道 '+mishuWudaoCost(cur.id),dx+10,dy+57);
+    }
+    ctx.strokeStyle='#3a3244';ctx.beginPath();ctx.moveTo(dx+10,dy+64);ctx.lineTo(dx+dw-10,dy+64);ctx.stroke();
+    if(!seen){
+      ctx.font=font(9);ctx.fillStyle='#6f687c';
+      ctx.fillText('尚未参悟，效果未知',dx+10,dy+82);
+      ctx.font=font(8);ctx.fillStyle='#54505e';
+      ctx.fillText('拿到卷轴、参悟一题后即可记入图鉴',dx+10,dy+98);
+    }else if(!cur.imp){
+      ctx.font=font(9);ctx.fillStyle='#6f687c';
+      ctx.fillText('此书尚未现世',dx+10,dy+82);
+      ctx.font=font(8);ctx.fillStyle='#54505e';
+      ctx.fillText('只存在于秘术表中，暂不掉落也不可修炼',dx+10,dy+98);
+    }else{
+      const realm=Math.max(0,Math.min(JINGJIE.length-1,g.realm||0));
+      ctx.font=font(8,true);ctx.fillStyle='#c8c0a8';
+      ctx.fillText(JINGJIE[realm].name+'期效果',dx+10,dy+78);
+      ctx.font=font(8.5);ctx.fillStyle='#e8e0c8';
+      const lines=wrapLines(scaleEffectText(cur.d,realm),dw-20,3,8.5,false);
+      lines.forEach((ln,i)=>ctx.fillText(ln,dx+10,dy+92+i*11));
+      const gap=92+lines.length*11+4;
+      ctx.font=font(8,true);ctx.fillStyle='#c8c0a8';
+      ctx.fillText(JINGJIE[JINGJIE.length-1].name+'期（满境）',dx+10,dy+gap+10);
+      ctx.font=font(8);ctx.fillStyle='#b8b0a0';
+      const lines2=wrapLines(scaleEffectText(cur.d,JINGJIE.length-1),dw-20,2,8,false);
+      lines2.forEach((ln,i)=>ctx.fillText(ln,dx+10,dy+gap+22+i*10));
+    }
+  }
+  ctx.font=font(7.5);ctx.fillStyle='#6b6274';ctx.textAlign='center';
+  ctx.fillText('上下浏览 · 左右切系 · 点击可选 · M/ESC 关闭',VW/2,py+ph-6);
+  ctx.textAlign='left';
+}
+
+// ===== 修成介绍卡 =====
+let introCloseBtn=null;
+function openIntro(g,kind,id){g.intro={kind:kind,id:id,t:0};introCloseBtn=null}
+function updateIntro(g,dt){
+  const it=g.intro;if(!it)return;
+  it.t+=dt;
+  if(it.t<0.22)return;
+  const k=keys;
+  if(k['e']||k['enter']||k['escape']||k[' ']||k['m']){
+    k['e']=false;k['enter']=false;k['escape']=false;k[' ']=false;k['m']=false;
+    g.intro=null;beep(520,0.06,'triangle',0.04);
+  }
+}
+function drawIntro(g){
+  const it=g.intro;if(!it)return;
+  const isM=it.kind==='mishu';
+  const m=isM?MISHU_BY_ID[it.id]:null;
+  const tc=isM?MISHU_TIER[m.t].color:'#ffd76a';
+  ctx.fillStyle='rgba(4,3,8,0.86)';ctx.fillRect(0,0,VW,VH);
+  const cw=452,ch=282,cx=(VW-cw)/2,cy=(VH-ch)/2;
+  ctx.fillStyle='rgba(22,18,30,0.99)';roundRect(cx,cy,cw,ch,10);ctx.fill();
+  ctx.strokeStyle=tc;ctx.lineWidth=1.5;roundRect(cx+0.75,cy+0.75,cw-1.5,ch-1.5,10);ctx.stroke();ctx.lineWidth=1;
+  drawTextCenter('修 成',cy+22,tc,10,true);
+  const title=isM?'《'+m.n+'》':'《'+gongfaName(it.id)+'》';
+  drawTextCenter(title,cy+46,'#ffe9c0',15,true);
+  const ga=GONGFA_ATTR.find(a=>a.key===gongfaAttr(it.id))||{name:'？'};
+  const sub=isM
+    ?MISHU_TIER[m.t].name+'阶 · '+(m.ty==='p'?'被动':'主动')+' · '+mishuAttrName(it.id)+' · 门槛 '+JINGJIE[m.r].name+'期'
+    :ga.name+'系功法 · '+JINGJIE[gongfaJingjie(it.id)].name+'期';
+  ctx.font=font(8);ctx.fillStyle='#9b93a6';ctx.textAlign='center';
+  ctx.fillText(sub,VW/2,cy+60);
+  ctx.textAlign='left';
+  // 条件
+  let cond;
+  if(isM){
+    cond='前置 '+(m.pre&&m.pre.length?m.pre.map(p=>mishuName(p)).join(' + '):'无')+' · 灵石 '+mishuLsCost(it.id)+' · 共 '+mishuFull(m)+' 题';
+  }else{
+    cond='灵石 '+trainCost(it.id)+' · 共 '+JINGJIE[gongfaJingjie(it.id)].full+' 题 · '+
+      (gongfaJingjie(it.id)===(g.realm||0)?'已获突破资格':'非本境功法，不获突破资格');
+  }
+  ctx.font=font(8);ctx.fillStyle='#8a8496';ctx.textAlign='center';
+  ctx.fillText(cond,VW/2,cy+74);
+  ctx.textAlign='left';
+  ctx.strokeStyle='#3a3244';ctx.beginPath();ctx.moveTo(cx+18,cy+80);ctx.lineTo(cx+cw-18,cy+80);ctx.stroke();
+  // 当前境界效果
+  const realm=Math.max(0,Math.min(JINGJIE.length-1,g.realm||0));
+  let nowText=isM?scaleEffectText(m.d,realm):gongfaEffectText(it.id,realm);
+  if(isM&&m.ty==='a'&&m.cd)nowText+=' · 冷却 '+m.cd+' 秒';
+  ctx.font=font(8,true);ctx.fillStyle='#c8c0a8';
+  ctx.fillText(JINGJIE[realm].name+'期效果',cx+20,cy+94);
+  ctx.font=font(9);ctx.fillStyle='#f0e6d2';
+  const nl=wrapLines(nowText,cw-40,2,9,false);
+  nl.forEach((ln,i)=>ctx.fillText(ln,cx+20,cy+108+i*12));
+  // 各境界效果：单列八行，完整写出，避免长描述被截
+  const rows=isM?mishuEffectRows(it.id):gongfaEffectRows(it.id);
+  const top=cy+144;
+  ctx.font=font(8,true);ctx.fillStyle='#c8c0a8';
+  ctx.fillText('各境界效果',cx+20,top);
+  rows.forEach((r,i)=>{
+    const y=top+13+i*12;
+    const on=r.r===realm;
+    ctx.font=font(7.5,on);
+    ctx.fillStyle=on?tc:'#8f8798';
+    ctx.fillText(r.name+'期',cx+20,y);
+    ctx.font=font(7.5,on);ctx.fillStyle=on?'#f0e6d2':'#aaa294';
+    ctx.fillText(r.text,cx+58,y);
+  });
+  ctx.font=font(8);ctx.fillStyle='#8fb4ff';ctx.textAlign='center';
+  ctx.fillText('按 E 关闭 · 修成后可随时按 M 查阅秘术图鉴',VW/2,cy+ch-12);
+  ctx.textAlign='left';
+  introCloseBtn={x:cx,y:cy,w:cw,h:ch};
+}
+
 function endRun(g,win){
   if(win){
     meta.shenhun+=5;meta.week++;
@@ -2507,8 +2821,16 @@ function applyTerrain(g,dt){
 }
 
 function updateRun(g,dt){
+  // 修成介绍卡与秘术图鉴优先接管，二者都不推进战斗
+  if(g.intro){updateIntro(g,dt);return}
+  if(g.mbook){updateMbook(g,dt);return}
   // 参悟面板打开时暂停游戏
   if(g.meditate){updateMeditate(g,dt);return}
+  // 秘术图鉴：随时可翻，翻阅时暂停
+  if(keys['m']&&!g._mHeld){
+    g._mHeld=true;keys['m']=false;openMbook(g);
+  }
+  if(!keys['m'])g._mHeld=false;
   // 不在战斗中即可打开参悟面板：石室不再是唯一去处
   if(keys['t']&&!g._tHeld){
     g._tHeld=true;
@@ -4071,6 +4393,8 @@ function renderRun(g){
 
   if(g.fajue)drawFajue(g);
   if(g.meditate){drawMeditate(g)}
+  if(g.mbook)drawMbook(g);
+  if(g.intro)drawIntro(g);
   if(g.showHelp){
     ctx.fillStyle='rgba(6,4,10,0.87)';
     ctx.fillRect(0,0,VW,VH);
@@ -4091,7 +4415,8 @@ function renderRun(g){
       ['T','脱战后随时参悟：消耗悟道值答题，圆满后修炼'],
       ['1-4','参悟答题时选答，也可直接点击选项'],
       ['Tab','呼出法诀盘：时间放慢，点击卡片或按 1-6 施放秘术'],
-      ['秘术','与功法同一套参悟流程，同样脱战即可；修成永久生效、跨局带入'],
+      ['M','秘术图鉴：按通用与六系查阅，未参悟的条目以？显示'],
+      ['秘术','与功法同一套参悟流程，同样脱战即可；修成会弹介绍卡，永久生效、跨局带入'],
       ['B','参悟面板内按 B 手动突破境界'],
 
       ['灵石','本局货币，打妖开箱获得，死亡清空，用于云游客栈购物与修炼功法'],
