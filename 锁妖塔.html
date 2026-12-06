@@ -1227,10 +1227,11 @@ function genFloor(g){
         const pos={x:r.cx+(i-1.5)*62,y:r.cy+30};
         g.pickups.push({type:it.type,x:pos.x,y:pos.y,vx:0,vy:0,t:9999,price:it.price,name:it.name});
       });
-      // 商店10%概率额外出售功法卷轴（当前境界）
-      if(Math.random()<0.10&&meta.realm<JINGJIE.length){
-        const ak=pick(GONGFA_ATTR).key;
-        g.pickups.push({type:'gongfa',gfid:meta.realm+'_'+ak,x:r.cx,y:r.cy+30,vx:0,vy:0,t:9999,price:40,name:'功法卷轴'});
+      // 商店12%概率额外出售功法卷轴：境界全随机，越高境界标价越贵
+      if(Math.random()<0.12&&JINGJIE.length){
+        const gfid=rollGongfaId(g);
+        const ji=gongfaJingjie(gfid);
+        g.pickups.push({type:'gongfa',gfid:gfid,x:r.cx,y:r.cy+30,vx:0,vy:0,t:9999,price:40+ji*25,name:'功法卷轴'});
       }
     }
     // 诅咒房：额外掉落作为高风险补偿
@@ -1751,13 +1752,17 @@ function killEnemy(g,e){
   if(e.boss){if(e.type==='boss')ls=randi(25,40);else ls=randi(8,16)}
   g.pickups.push({type:'lingshi',amount:ls,x:e.x+rand(-16,16),y:e.y+rand(-16,16),vx:rand(-60,60),vy:rand(-60,60),t:14});
   if(Math.random()<0.55||e.boss)g.pickups.push({type:'wudao',x:e.x+rand(-10,10),y:e.y+rand(-10,10),vx:rand(-60,60),vy:rand(-60,60),t:12});
-  // 守将与大妖王必爆一部当前境界功法卷轴
-  if(e.boss&&meta.realm<JINGJIE.length){
-    const ak=pick(GONGFA_ATTR).key;
-    g.pickups.push({type:'gongfa',gfid:meta.realm+'_'+ak,x:e.x+rand(-14,14),y:e.y+rand(-14,14),vx:rand(-40,40),vy:rand(-40,40),t:18});
+  // 守将与大妖王必爆一部功法卷轴：境界与属性全随机
+  if(e.boss&&JINGJIE.length){
+    dropGongfa(g,e.x+rand(-14,14),e.y+rand(-14,14),rand(-40,40),rand(-40,40),18);
   }
   // 守将与妖王另有 60% 概率掉秘术卷轴
   if(e.boss&&Math.random()<0.6)dropMishu(g,e.x+rand(-18,18),e.y+rand(-18,18));
+  // 小妖也会偶尔吐卷轴：概率很低，但整局攒下来总能遇见一次
+  if(!e.boss){
+    if(Math.random()<0.010)dropMishu(g,e.x+rand(-12,12),e.y+rand(-12,12));
+    if(Math.random()<0.006)dropGongfa(g,e.x+rand(-12,12),e.y+rand(-12,12),rand(-40,40),rand(-40,40),16);
+  }
   if(e.type==='tree'){
     const n=10;
     for(let i=0;i<n;i++){
@@ -1777,10 +1782,11 @@ function killEnemy(g,e){
   }
 }
 
-// 秘术掉落：只从已实装、境界达标、前置可满足、且从未修成的条目里抽
+// 秘术掉落：全条目随机，不再要求先修成对应属性功法或满足境界/前置
+// 只排除已修成的与未实装的；天阶仍受层数限制（6 层起才可能见到）
 function rollMishuId(g){
   if(!g)return null;
-  const pool=MISHU.filter(m=>mishuImpl(m)&&!mishuLearned(m.id)&&mishuCanLearn(g,m)&&(m.t!=='tian'||g.floor>=6));
+  const pool=MISHU.filter(m=>mishuImpl(m)&&!mishuLearned(m.id)&&(m.t!=='tian'||g.floor>=6));
   if(!pool.length)return null;
   let tier=null;
   for(const t of ['tian','di','xuan','huang']){
@@ -1791,6 +1797,25 @@ function rollMishuId(g){
   if(!tier)tier='huang';
   const sub=pool.filter(m=>m.t===tier);
   return sub.length?pick(sub).id:pool[0].id;
+}
+// 功法掉落：全境界 × 六属性随机。离当前境界越远越罕见，免得炼气期满手渡劫功法
+function rollGongfaId(g){
+  const cur=Math.max(0,Math.min(JINGJIE.length-1,(g&&g.realm)||0));
+  const list=[];
+  for(let ji=0;ji<JINGJIE.length;ji++){
+    const d=Math.abs(ji-cur);
+    const w=d===0?1:(d===1?0.45:(d===2?0.18:0.06));
+    for(const a of GONGFA_ATTR)list.push({id:ji+'_'+a.key,w:w});
+  }
+  let tot=0;for(const o of list)tot+=o.w;
+  let r=Math.random()*tot;
+  for(const o of list){r-=o.w;if(r<=0)return o.id}
+  return list[list.length-1].id;
+}
+function dropGongfa(g,x,y,vx,vy,t){
+  const id=rollGongfaId(g);
+  g.pickups.push({type:'gongfa',gfid:id,x:x,y:y,vx:vx||0,vy:vy||0,t:t||18});
+  return id;
 }
 function dropMishu(g,x,y){
   const id=rollMishuId(g);
@@ -1803,13 +1828,12 @@ function dropLoot(g,x,y,fromChest){
   if(fromChest){
     g.pickups.push({type:'pill',x:x,y:y,vx:0,vy:0,t:20});
     g.pickups.push({type:'lingshi',amount:randi(8,15),x:x+rand(-20,20),y:y+rand(-12,12),vx:rand(-40,40),vy:rand(-40,40),t:20});
-    // 宝箱5%概率出功法卷轴（当前境界）
-    if(Math.random()<0.05&&meta.realm<JINGJIE.length){
-      const ak=pick(GONGFA_ATTR).key;
-      g.pickups.push({type:'gongfa',gfid:meta.realm+'_'+ak,x:x+rand(-12,12),y:y+rand(-12,12),vx:0,vy:0,t:20});
+    // 宝箱8%概率出功法卷轴（境界全随机）
+    if(Math.random()<0.08&&JINGJIE.length){
+      dropGongfa(g,x+rand(-12,12),y+rand(-12,12),0,0,20);
     }
-    // 宝箱8%概率出秘术卷轴
-    if(Math.random()<0.08)dropMishu(g,x+rand(-12,12),y+rand(-12,12));
+    // 宝箱10%概率出秘术卷轴
+    if(Math.random()<0.10)dropMishu(g,x+rand(-12,12),y+rand(-12,12));
     // 宝箱10%概率出清心丹
     if(Math.random()<0.10){
       g.pickups.push({type:'qingxin',x:x+rand(-12,12),y:y+rand(-12,12),vx:0,vy:0,t:20});
@@ -1865,7 +1889,9 @@ function applyPickup(g,pk){
     }
     if(g.mishuInv.indexOf(pk.mid)>=0)return false;
     g.mishuInv.push(pk.mid);
-    g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.2,text:'拾得《'+mishuName(pk.mid)+'》',color:mishuTier(pk.mid).color});
+    const mm=MISHU_BY_ID[pk.mid];
+    const ready=mm?mishuCanLearn(g,mm):true;
+    g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.4,text:'拾得《'+mishuName(pk.mid)+'》'+(ready?'':'· 条件未足，先存着'),color:mishuTier(pk.mid).color});
     sndPick();
     return true;
   }
@@ -1945,6 +1971,16 @@ function genMathQuestion(realm,g){
   }
   // 题库字段 q/o/a 转为界面字段 q/opts/ans
   return{q:src.q,opts:src.o.slice(),ans:src.a,qid:src.id};
+}
+
+// 是否在战斗中：房间锁着结界，或所在房间还有活着的妖物，都算
+function inBattle(g){
+  if(!g)return false;
+  if(g.lockedRoom)return true;
+  const cur=g.curRoom;
+  if(!cur)return false;
+  if(cur.cleared)return false;
+  return g.enemies.some(e=>!e.dead&&e.room===cur);
 }
 
 function startMeditate(g){
@@ -2286,7 +2322,7 @@ function drawMeditate(g){
   ctx.strokeStyle='#c8a860';ctx.lineWidth=1.5;roundRect(px+0.75,py+0.75,pw-1.5,ph-1.5,10);ctx.stroke();ctx.lineWidth=1;
   drawTextCenter('参 悟 秘 典',py+24,'#ffe9a8',15,true);
   ctx.fillStyle='#8a8496';ctx.font=font(8);ctx.textAlign='center';
-  ctx.fillText('清静石室方可参悟 · T/ESC 关闭 · 上下选择 · 左右切页 · E 参悟或修炼',VW/2,py+40);
+  ctx.fillText('脱战即可参悟 · T/ESC 关闭 · 上下选择 · 左右切页 · E 参悟或修炼',VW/2,py+40);
   ctx.textAlign='left';
   // 功法 / 秘术 双标签
   [['gongfa','功 法',g.gongfaInv.length],['mishu','秘 术',(g.mishuInv||[]).length]].forEach((t,i)=>{
@@ -2473,15 +2509,14 @@ function applyTerrain(g,dt){
 function updateRun(g,dt){
   // 参悟面板打开时暂停游戏
   if(g.meditate){updateMeditate(g,dt);return}
-  // 安全房内按 T 键打开参悟面板
+  // 不在战斗中即可打开参悟面板：石室不再是唯一去处
   if(keys['t']&&!g._tHeld){
     g._tHeld=true;
-    const cur=g.curRoom;
-    if(cur&&cur.roomType&&cur.roomType.special==='empty'){
-      startMeditate(g);beep(600,0.08,'triangle',0.05);
-    }else{
-      g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1,text:'需在清静石室方可参悟',color:'#8a8496'});
+    if(inBattle(g)){
+      g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1,text:'妖气未散，无法静心参悟',color:'#8a8496'});
       beep(160,0.1,'square',0.05);
+    }else{
+      startMeditate(g);beep(600,0.08,'triangle',0.05);
     }
   }
   if(!keys['t'])g._tHeld=false;
@@ -4053,16 +4088,17 @@ function renderRun(g){
       ['R','使用当前道具：气血丹回20气血，清心丹回理智或气血'],
       ['滚轮','切换底部道具栏格子，也可直接点击格子'],
       ['E','开宝箱 / 商店购买 / 上下楼梯'],
-      ['T','清静石室内参悟功法：消耗悟道值答题，圆满后修炼'],
+      ['T','脱战后随时参悟：消耗悟道值答题，圆满后修炼'],
       ['1-4','参悟答题时选答，也可直接点击选项'],
       ['Tab','呼出法诀盘：时间放慢，点击卡片或按 1-6 施放秘术'],
-      ['秘术','清静石室内与功法同一套参悟流程；修成永久生效、跨局带入'],
+      ['秘术','与功法同一套参悟流程，同样脱战即可；修成永久生效、跨局带入'],
       ['B','参悟面板内按 B 手动突破境界'],
 
       ['灵石','本局货币，打妖开箱获得，死亡清空，用于云游客栈购物与修炼功法'],
       ['魂玉','永久货币，死亡保留，在轮回殿兑换永久强化'],
-      ['悟道值','永久保留，参悟功法消耗，杀妖获得'],
-      ['功法','守将与大妖王必爆，宝箱5%，商店10%；卷轴不可带出，参悟进度永久保留'],
+      ['悟道值','永久保留，参悟功法与秘术消耗，杀妖获得'],
+      ['功法','守将与大妖王必爆，宝箱8%，小妖0.6%，商店12%；境界属性全随机'],
+      ['秘术','守将与妖王60%，宝箱10%，小妖1%；阶位与条目全随机，越高阶越难见'],
       ['境界','圆满功法修炼后按 B 手动突破，全属性大幅增幅；死亡或飞升均清零'],
       ['邪修','杀怪升修为但降理智，理智低于50%操作键混乱，归零即死；清心丹可回复'],
       ['ESC','暂停或继续；暂停时按 Q 放弃本局'],
