@@ -408,6 +408,8 @@ function addExplosion(g,x,y,r,color,opt){
   const f={type:'boom',x:x,y:y,r:R,dur:dur,t:dur,pal:pal,glow:glow,smoke:smoke,bits:bits,sparks:sparks,seed:h};
   g.fx.push(f);
   if(!opt.noScorch&&R>=26)addScorch(g,x,y,R*0.58);
+  // 爆风掀翻附近的东西：罐子炸碎、蛛网与妖火被吹掉、邻近的火药桶引信被点着
+  if(!opt.noBlast&&R>=40)blastObstacles(g,x,y,R);
   // 屏幕震动：半径越大晃得越明显，取最强的那个
   const amp=clamp(R/15,1.2,6.5);
   if(!(g.shakeT>0)||(g.shakeAmp||0)<amp){g.shakeT=0.24;g.shakeDur=0.24;g.shakeAmp=amp}
@@ -1548,21 +1550,70 @@ function genObstacles(r,doors){
   return obs;
 }
 
+// 爆风波及的范围：炸碎附近的罐子、烧掉蛛网与妖火，并把邻近的火药桶点着（连锁引爆）。
+// 石块与石柱不破（石块当初就定为不可打碎），所以只被震一下。
+const BLAST_BREAK={urn:1,web:1,fire:1};
+function blastObstacles(g,x,y,R){
+  if(!g.rooms)return 0;
+  const rad=R*0.95;
+  let hit=0;
+  for(const rm of g.rooms){
+    // 先用房间包围盒剔除，离得远的房间不遍历障碍
+    if(x+rad<rm.x||x-rad>rm.x+rm.w||y+rad<rm.y||y-rad>rm.y+rm.h)continue;
+    for(const o of (rm.obstacles||[])){
+      if(o.broken||o.altar)continue;   // 血祭坛是机制物件，爆风不动它
+      // 矩形到爆炸中心的最近距离，比用矩形中心算更准，贴边摆的桶也不会漏
+      const nx=clamp(x,o.x,o.x+o.w),ny=clamp(y,o.y,o.y+o.h);
+      const d=Math.hypot(nx-x,ny-y);
+      if(d>rad)continue;
+      hit++;
+      if(o.kind==='barrel'){
+        lightFuse(g,o,d);            // 不立刻炸，先点着引信，几发连成一串
+      }else if(BLAST_BREAK[o.kind]){
+        o.broken=true;
+        const cx=o.x+o.w/2,cy=o.y+o.h/2;
+        g.fx.push({type:'burst',x:cx,y:cy,t:0.34,n:7,
+          color:o.kind==='web'?'#d8d0c0':o.kind==='fire'?'#ffb055':'#c8b48c'});
+        // 罐子里头有东西，炸开了一样掉出来（比玩家自己一发一发打碎爽快）
+        if(o.kind==='urn'){
+          const rr=Math.random();
+          const type=rr<0.4?'jade':rr<0.62?'wudao':rr<0.84?'pill':'lingshi';
+          g.pickups.push({type:type,x:cx,y:cy,vx:rand(-45,45),vy:rand(-45,45),t:14});
+        }
+      }
+    }
+  }
+  return hit;
+}
+// 引信：离爆心越近点得越快，一串桶会由近到远依次炸开
+function lightFuse(g,o,d){
+  if(o.broken||o.fuse>0)return;
+  o.fuse=Math.max(0.08,0.22-clamp(d,0,140)/900);
+  if(!g.boomQueue)g.boomQueue=[];
+  if(g.boomQueue.indexOf(o)<0)g.boomQueue.push(o);
+}
+// 火药桶本体爆炸：伤害、惊动、火焰全走一遍
+function explodeBarrel(g,o){
+  if(o.broken)return;
+  o.broken=true;
+  o.fuse=0;
+  const cx=o.x+o.w/2,cy=o.y+o.h/2;
+  addExplosion(g,cx,cy,78,'#ff8844');
+  for(const e of g.enemies){
+    if(!e.dead&&dist(e,{x:cx,y:cy})<78)damageEnemy(g,e,45*(1+g.buffs.atk));
+  }
+  if(dist(g.player,{x:cx,y:cy})<62)damagePlayer(g,18);
+  alertRoom(g,cx,cy,150,0.2);   // 爆炸声会惊动附近的怪
+}
+
 // 打碎障碍：掉落、爆炸、献祭反馈都在这里
 function breakObst(g,o){
   if(o.broken)return;
+  if(OBST[o.kind].boom){explodeBarrel(g,o);return}
   o.broken=true;
   const cx=o.x+o.w/2,cy=o.y+o.h/2;
   g.fx.push({type:'burst',x:cx,y:cy,t:0.4,color:'#b8a888',n:8});
   beep(200,0.16,'square',0.06);
-  if(OBST[o.kind].boom){
-    addExplosion(g,cx,cy,78,'#ff8844');
-    for(const e of g.enemies){
-      if(!e.dead&&dist(e,{x:cx,y:cy})<78)damageEnemy(g,e,45*(1+g.buffs.atk));
-    }
-    if(dist(g.player,{x:cx,y:cy})<62)damagePlayer(g,18);
-    alertRoom(g,cx,cy,150,0.2);   // 爆炸声会惊动附近的怪
-  }
   // 打碎容器类障碍会掉落东西，这是以撒里石头最核心的乐趣
   if(o.kind==='rock'||o.kind==='urn'){
     const rr=Math.random();
@@ -1581,7 +1632,7 @@ function freeSpot(g,r,margin){
 
 function genFloor(g){
   g.enemies=[];g.bullets=[];g.ebullets=[];g.pickups=[];g.chests=[];g.fx=[];g.zones=[];
-  g.scorches=[];g.shakeT=0;g.shakeAmp=0;
+  g.scorches=[];g.shakeT=0;g.shakeAmp=0;g.boomQueue=[];
   g.rooms=[];g.areas=[];g.stairs=null;g.bossGate=null;g.curRoom=null;g.lockedRoom=null;
   const isBoss=BIG_BOSS_FLOORS.includes(g.floor);
   const st=floorStage(g.floor);
@@ -4466,6 +4517,16 @@ function updateRun(g,dt){
   }
   if(g.shakeT>0)g.shakeT=Math.max(0,g.shakeT-dt);
 
+  // 被爆风点着的火药桶：引信走完就炸，一排桶会从近到远连成一串
+  if(g.boomQueue&&g.boomQueue.length){
+    for(const o of g.boomQueue)o.fuse-=dt;
+    const ready=g.boomQueue.filter(o=>o.fuse<=0);
+    if(ready.length){
+      g.boomQueue=g.boomQueue.filter(o=>o.fuse>0);
+      for(const o of ready)explodeBarrel(g,o);
+    }
+  }
+
   for(const f of g.fx)f.t-=dt;
   g.fx=g.fx.filter(f=>f.t>0);
 }
@@ -5151,6 +5212,26 @@ function drawObstacle(g,o,T,hue){
   }
   if(o.flash>0){
     ctx.fillStyle='rgba(255,255,255,0.55)';ctx.fillRect(o.x,o.y,o.w,o.h);
+  }
+  // 引信被点着的火药桶：通体闪红、桶口冒火星，给玩家一个"快跑"的信号
+  if(o.fuse>0&&!o.broken){
+    const blink=(Math.sin(performance.now()/42)+1)*0.5;
+    const fx2=cx+Math.round(Math.sin(performance.now()/70)*3);
+    // 桶身被烤红：用叠加发光，不会糊成一块红方块
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
+    ctx.fillStyle='rgba(255,66,26,'+(0.07+0.17*blink).toFixed(2)+')';
+    ctx.fillRect(o.x,o.y,o.w,o.h);
+    ctx.globalAlpha=0.30+0.35*blink;
+    ctx.fillStyle='#ff7a20';
+    ctx.fillRect(o.x+2,o.y+o.h-4,o.w-4,3);
+    ctx.restore();
+    // 桶口往上窜的火星
+    ctx.fillStyle='#fff0b0';
+    ctx.fillRect(fx2-1,o.y-3-blink*2,2,3);
+    ctx.fillStyle='#ff8a2a';
+    ctx.fillRect(fx2-2,o.y-6-blink*2,4,2);
+    ctx.fillRect(fx2+Math.round(Math.cos(performance.now()/90)*2)-1,o.y-9-blink*3,2,2);
   }
 }
 
