@@ -51,6 +51,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;background:#0a0a12;
 <div class="hudLine">
 <span>攻击 <b id="atkText"></b></span>
 <span>射速 <b id="rateText"></b></span>
+<span>射程 <b id="rangeText"></b></span>
 <span>身法 <b id="spdText"></b></span>
 <span>气血 <b id="hpStatText"></b></span>
 <span>神魂 <b id="shenhunText"></b></span>
@@ -91,7 +92,7 @@ const JINGJIE=[
 ];
 // 功法属性：金木水火土邪
 const GONGFA_ATTR=[
-  {key:'jin',name:'金',color:'#ffd76a',desc:'攻击力提升'},
+  {key:'jin',name:'金',color:'#ffd76a',desc:'攻击力与法球射程提升'},
   {key:'mu',name:'木',color:'#7fe07f',desc:'杀小怪回血'},
   {key:'shui',name:'水',color:'#7fc8ff',desc:'移速与瞬身提升'},
   {key:'huo',name:'火',color:'#ff7a4a',desc:'攻击附带火焰持续伤害'},
@@ -152,7 +153,7 @@ const hudEls={};
 function initHudDom(){
   try{
     for(const id of ['hudTop','hpFill','hpText','jadeText','lingshiText','wudaoText','realmText','floorText',
-      'atkText','rateText','spdText','hpStatText','shenhunText','pillText','dashText']){
+      'atkText','rateText','rangeText','spdText','hpStatText','shenhunText','pillText','dashText']){
       hudEls[id]=document.getElementById(id);
     }
   }catch(e){}
@@ -204,6 +205,7 @@ function updateHudDom(g){
   hudText('floorText','第'+g.floor+'层/'+FLOORS+' · '+meta.week+'周目'+(g.lizhiActive?' · 理智 '+Math.ceil(g.player.lizhi||0):''));
   const rows=[['atkText',Math.round(p.atk*(1+g.buffs.atk)),g.buffs.atk>0],
     ['rateText',(p.rate*(1+g.buffs.rate)).toFixed(1),g.buffs.rate>0],
+    ['rangeText',Math.round(playerRange(g)),(p.rangeBoost||0)>0||(g.rangeBoost||0)>0],
     ['spdText',Math.round(p.spd*(1+g.buffs.spd)),g.buffs.spd>0]];
   for(const [id,v,buff] of rows){hudText(id,''+v);hudColor(id,buff?'#aaffcc':'#e8e0c8')}
   hudText('hpStatText',Math.ceil(p.hp)+'/'+p.hpMax);
@@ -336,6 +338,9 @@ function deserializeRun(d){
     if(old>0)g.player.items[0]={type:'pill',count:old};
   }
   g.player.selItem=Math.max(0,Math.min(ITEM_SLOTS-1,g.player.selItem||0));
+  // 兼容旧存档：射程是后加的属性，老档里没有，按当前境界补一个
+  if(!(g.player.range>0))g.player.range=BASE_RANGE*Math.pow(1.06,g.realm||0);
+  if(g.player.rangeBoost===undefined)g.player.rangeBoost=0;
   g.rooms=d.rooms.map(r=>{
     const o={...r,roomType:ROOM_TYPES.find(t=>t.id===r.roomType)||ROOM_TYPES[0],obstacles:r.obstacles||[]};
     return o;
@@ -655,13 +660,14 @@ function newRun(){
   meta.runs++;
   const w=meta.week;
   const realm=meta.realm||0;
-  const realmAtk=Math.pow(1.2,realm),realmHp=Math.pow(1.25,realm),realmSpd=Math.pow(1.08,realm),realmRate=Math.pow(1.1,realm);
+  const realmAtk=Math.pow(1.2,realm),realmHp=Math.pow(1.25,realm),realmSpd=Math.pow(1.08,realm),realmRate=Math.pow(1.1,realm),realmRange=Math.pow(1.06,realm);
   const hpMax=Math.round((100+meta.perm.hp*6)*realmHp);
   return{
     week:w,floor:1,kills:0,time:0,camX:0,camY:0,
     player:{x:0,y:0,r:6,hpMax:hpMax,hp:hpMax,items:Array.from({length:ITEM_SLOTS},()=>null),selItem:0,spd:(130+meta.perm.spd*2.5)*realmSpd,
       atk:12*(1+meta.perm.atk*0.03)*realmAtk,
       rate:2*(1+meta.perm.rate*0.025)*realmRate,
+      range:BASE_RANGE*realmRange,rangeBoost:0,
       fireCd:0,dashCd:0,dashT:0,dashDx:0,dashDy:0,face:1,dir:'down',inv:0,flash:0,atkFlash:0,castT:0},
     buffs:{atk:0,spd:0,rate:0},
     enemies:[],bullets:[],ebullets:[],pickups:[],chests:[],fx:[],zones:[],
@@ -1236,6 +1242,15 @@ function moveEnemyRect(g,e,nx,ny){
   tryAxisMove(g,e,nx,ny,r,pad,rm);
 }
 
+// 法球基础射程（像素）：一层房间内区 536×288，330 大约能横穿大半间房
+const BASE_RANGE=330;
+function playerRange(g){
+  const p=g&&g.player;
+  if(!p)return BASE_RANGE;
+  if(!(p.range>0))p.range=BASE_RANGE*Math.pow(1.06,(g&&g.realm)||0);
+  return p.range;
+}
+
 function fireSword(g){
   const p=g.player;
   const tx=mouse.x+g.camX,ty=mouse.y+g.camY;
@@ -1246,7 +1261,10 @@ function fireSword(g){
   // 掐诀施法：法球从胸前手印处弹出，不再从脚下凭空冒出
   p.castT=0.2;
   const hx=p.x+Math.cos(a)*4,hy=p.y-16+Math.sin(a)*2;
-  g.bullets.push({x:hx+Math.cos(ang)*3,y:hy+Math.sin(ang)*3,vx:Math.cos(ang)*300,vy:Math.sin(ang)*300,r:3,dmg:dmg,life:1.1});
+  const bx=hx+Math.cos(ang)*3,by=hy+Math.sin(ang)*3;
+  // 射程：法球最多飞 playerRange 像素，飞满就地消散
+  const rg=playerRange(g);
+  g.bullets.push({x:bx,y:by,ox:bx,oy:by,range:rg,vx:Math.cos(ang)*300,vy:Math.sin(ang)*300,r:3,dmg:dmg,life:rg/300+0.05});
   p.atkFlash=0.15;
   g.fx.push({type:'ring',x:hx,y:hy,r:1,max:12,color:'rgba(200,225,255,0.7)',dur:0.22,t:0.22});
   sndShoot();
@@ -1517,7 +1535,7 @@ function applyGongfaEffect(g,gfid){
   const ak=gongfaAttr(gfid);
   const ji=gongfaJingjie(gfid);
   if(!pl.gflags)pl.gflags={killHeal:0,fireBurn:false,reduce:0,xie:false};
-  if(ak==='jin'){pl.atk*=1.15}
+  if(ak==='jin'){pl.atk*=1.15;pl.range=playerRange(g)*1.18;pl.rangeBoost=(pl.rangeBoost||0)+0.18}
   else if(ak==='mu'){pl.gflags.killHeal+=2+ji}
   else if(ak==='shui'){pl.spd*=1.10;pl.dashCd=Math.max(0.5,(pl.dashCd||0)-0.2)}
   else if(ak==='huo'){pl.gflags.fireBurn=true}
@@ -1536,7 +1554,7 @@ function breakRealm(g){
   g.realm++;
   meta.realm=g.realm;saveMeta();
   pl.hpMax=Math.round(pl.hpMax*1.25);pl.hp=Math.round(pl.hp*1.25);
-  pl.atk*=1.2;pl.spd*=1.08;pl.rate*=1.1;
+  pl.atk*=1.2;pl.spd*=1.08;pl.rate*=1.1;pl.range=playerRange(g)*1.06;
   g.fx.push({type:'text',x:pl.x,y:pl.y-30,t:2,text:'突破！入 '+JINGJIE[g.realm].name+'期',color:'#ffd76a'});
   g.fx.push({type:'ring',x:pl.x,y:pl.y,r:5,max:40,color:'#ffd76a',dur:0.6,t:0.6});
   beep(660,0.3,'triangle',0.1);setTimeout(()=>beep(880,0.3,'triangle',0.1),150);
@@ -2168,6 +2186,14 @@ function updateRun(g,dt){
 
   for(const b of g.bullets){
     b.life-=dt;b.x+=b.vx*dt;b.y+=b.vy*dt;
+    // 射程判定：从出手点算起，飞满 range 就地消散
+    if(b.range>0&&b.ox!==undefined){
+      const dxs=b.x-b.ox,dys=b.y-b.oy;
+      if(dxs*dxs+dys*dys>=b.range*b.range){
+        g.fx.push({type:'ring',x:b.x,y:b.y,r:1,max:9,color:'rgba(198,222,255,0.55)',t:0.16});
+        b.life=0;continue;
+      }
+    }
     if(!inAreas(g,b.x,b.y)){b.life=0;continue}
     // 飞剑撞到障碍：挡路的受损，可打碎的（石头/瓦罐/火药桶/妖火）会被打碎
     const oh=obstAt(g,b.x,b.y,b.r,false);
@@ -3254,26 +3280,33 @@ function renderRun(g){
   for(const b of g.bullets){
     if(!inView(b.x-16,b.y-16,32,32))continue;
     const a=Math.atan2(b.vy,b.vx);
+    // 射程末段：光球变小、变暗，一眼能看出"法力快到头了"
+    let k=1,al=1;
+    if(b.range>0&&b.ox!==undefined){
+      const t=Math.hypot(b.x-b.ox,b.y-b.oy)/b.range;
+      if(t>0.72){const w=Math.min(1,(t-0.72)/0.28);k=1-0.42*w;al=1-0.55*w}
+    }
+    ctx.save();
+    ctx.globalAlpha=al;
     if(IMG.orb&&IMG.orb.width){
-      const oh=10, ow=Math.round(IMG.orb.width*oh/IMG.orb.height);
-      ctx.save();
+      const oh=10*k, ow=Math.round(IMG.orb.width*oh/IMG.orb.height);
       ctx.translate(b.x,b.y);
       ctx.rotate(a);
       ctx.drawImage(IMG.orb,-ow/2,-oh/2,ow,oh);
-      ctx.restore();
     }else{
       ctx.strokeStyle='#a8e8ff';
-      ctx.lineWidth=2;
+      ctx.lineWidth=2*k;
       ctx.beginPath();
-      ctx.moveTo(b.x-Math.cos(a)*8,b.y-Math.sin(a)*8);
-      ctx.lineTo(b.x+Math.cos(a)*4,b.y+Math.sin(a)*4);
+      ctx.moveTo(b.x-Math.cos(a)*8*k,b.y-Math.sin(a)*8*k);
+      ctx.lineTo(b.x+Math.cos(a)*4*k,b.y+Math.sin(a)*4*k);
       ctx.stroke();
       ctx.strokeStyle='rgba(168,232,255,0.3)';
       ctx.beginPath();
-      ctx.moveTo(b.x-Math.cos(a)*16,b.y-Math.sin(a)*16);
-      ctx.lineTo(b.x-Math.cos(a)*8,b.y-Math.sin(a)*8);
+      ctx.moveTo(b.x-Math.cos(a)*16*k,b.y-Math.sin(a)*16*k);
+      ctx.lineTo(b.x-Math.cos(a)*8*k,b.y-Math.sin(a)*8*k);
       ctx.stroke();
     }
+    ctx.restore();
   }
 
   for(const e of g.enemies){
