@@ -348,7 +348,7 @@ function deserializeRun(d){
   // 镜头一律按当前房间重新对准，别信存档里的 camX/camY，避免旧档镜头偏出去露出半个邻房
   if(g.curRoom){g.camX=g.curRoom.gx*CELL_W;g.camY=g.curRoom.gy*CELL_H;}
   // 兼容：敌人只活跃在当前房间，避免读档瞬间全场追杀
-  for(const e of g.enemies)if(e.room===g.lockedRoom)e.active=true;
+  for(const e of g.enemies)if(e.room===g.lockedRoom){e.active=true;e.awake=true}
   return g;
 }
 
@@ -838,6 +838,7 @@ function breakObst(g,o){
       if(!e.dead&&dist(e,{x:cx,y:cy})<78)damageEnemy(g,e,45*(1+g.buffs.atk));
     }
     if(dist(g.player,{x:cx,y:cy})<62)damagePlayer(g,18);
+    alertRoom(g,cx,cy,150,0.2);   // 爆炸声会惊动附近的怪
     beep(90,0.35,'sawtooth',0.12);
   }
   // 打碎容器类障碍会掉落东西，这是以撒里石头最核心的乐趣
@@ -1069,6 +1070,50 @@ function genFloor(g){
   }
 }
 
+// 以撒式发现（2026-12-06）：进房即开战，但每只怪要满足自己的触发条件才真正扑上来
+// 数值按房间内区 536x288 定，够玩家在门口看清哪些怪还杵着没动
+const ENEMY_SENSE={bone:170, fox:300, tree:210, evil:200, stone:190, ghost:270, talisman:300};
+// 远程类要看得见才出手：石柱不挡它们的感知，但挡它们的准头（与以撒一致）
+const ENEMY_SIGHT={fox:true, talisman:true};
+
+function noticeEnemy(g,e,p,d){
+  if(d<e.r+p.r+8)return true;          // 贴到脸上了，装睡也装不住
+  const s=ENEMY_SENSE[e.type]||200;
+  // 以撒的规矩：石头柱子不挡感知，只挡子弹。视线留给"能不能出手"，不参与"能不能发现"
+  return d<=s;
+}
+
+// 未发现玩家时的待机：笨重的原地杵着，轻快的在出生点附近小步游走
+function enemyIdle(g,e,dt){
+  if(e.type==='stone'||e.type==='tree'||e.type==='talisman')return;
+  e.wanderT=(e.wanderT||0)-dt;
+  if(e.wanderT<=0){
+    e.wanderT=rand(0.7,1.9);
+    e.wanderDir=rand(0,Math.PI*2);
+    e.wanderMove=Math.random()<0.62;
+  }
+  if(!e.wanderMove)return;
+  const hx=e.homeX===undefined?e.x:e.homeX;
+  const hy=e.homeY===undefined?e.y:e.homeY;
+  let a=e.wanderDir;
+  // 离出生点太远就往回走，免得全屋乱窜、堵门
+  if(Math.hypot(e.x-hx,e.y-hy)>44)a=Math.atan2(hy-e.y,hx-e.x);
+  const v=e.spd*0.34;
+  moveEnemyRect(g,e,e.x+Math.cos(a)*v*dt,e.y+Math.sin(a)*v*dt);
+}
+
+// 惊动范围内还没发现玩家的怪：爆炸、被打、同伴被砍
+function alertRoom(g,x,y,radius,warnT){
+  for(const e of g.enemies){
+    if(e.dead||e.awake||e.boss||e.guard)continue;
+    if(!e.active)continue;
+    if(Math.hypot(e.x-x,e.y-y)<=radius){
+      e.awake=true;
+      e.warnT=warnT===undefined?0.22:warnT;
+    }
+  }
+}
+
 function spawnEnemy(g,type,x,y,weekMul,room){
   const base={
     bone:{hp:30,spd:85,r:9,dmg:12,color:'#d8d8e0',name:'白骨妖'},
@@ -1081,7 +1126,9 @@ function spawnEnemy(g,type,x,y,weekMul,room){
   }[type];
   const e={type:type,x:x,y:y,px:x,py:y,hp:base.hp*weekMul,hpMax:base.hp*weekMul,spd:base.spd*(1+0.06*(g.week-1)),
     r:base.r,dmg:base.dmg*(1+0.25*(g.week-1)),atkCd:rand(0.5,2),active:false,flash:0,atkFlash:0,
-    state:0,stateT:rand(0.3,0.6),dir:rand(0,Math.PI*2),color:base.color,room:room,dead:false};
+    state:0,stateT:rand(0.3,0.6),dir:rand(0,Math.PI*2),color:base.color,room:room,dead:false,
+    sense:ENEMY_SENSE[type]||200,awake:false,warnT:0,homeX:x,homeY:y,
+    wanderT:rand(0,1.4),wanderDir:rand(0,Math.PI*2),wanderMove:false};
   g.enemies.push(e);
 }
 
@@ -1107,6 +1154,7 @@ function spawnBoss(g,x,y,room){
   const hp=Math.round((BIG_BOSS_HP[g.floor]||750)*weekMul*fsm);
   g.enemies.push({type:'boss',x:x,y:y,hp:hp,hpMax:hp,spd:40,r:24,dmg:(14+2*g.floor)*(1+0.25*(g.week-1))*fsm,
     atkCd:2,active:false,flash:0,atkFlash:0,state:0,stateT:0,dir:0,angle:0,color:'#8a2a3a',room:room,dead:false,boss:true,
+    awake:true,warnT:0,homeX:x,homeY:y,
     bossName:BIG_BOSS_NAMES[g.floor]||'妖王'});
 }
 
@@ -1126,6 +1174,7 @@ function spawnGuard(g,x,y,room){
   g.enemies.push({type:t,x:x,y:y,hp:hp,hpMax:hp,spd:base.spd*0.92,r:base.r+4,dmg:base.dmg*1.35,
     atkCd:rand(1.5,3),active:false,flash:0,atkFlash:0,
     state:0,stateT:rand(0.3,0.6),dir:rand(0,Math.PI*2),color:base.color,room:room,dead:false,boss:true,guard:true,
+    awake:true,warnT:0,homeX:x,homeY:y,
     bossName:GUARD_NAMES[t]});
 }
 
@@ -1239,6 +1288,9 @@ function addZone(g,z){
 
 function damageEnemy(g,e,d){
   e.hp-=d;e.flash=0.12;
+  // 挨打立刻醒，不给前摇；附近的怪也被惊动
+  if(!e.awake){e.awake=true;e.warnT=0}
+  alertRoom(g,e.x,e.y,150,0.2);
   sndHit();
   // 火属性功法：攻击附带火焰持续伤害
   if(g.player.gflags&&g.player.gflags.fireBurn&&!e.boss){
@@ -1924,6 +1976,7 @@ function updateRun(g,dt){
   const needsFight=cur&&!cur.cleared&&!['shop','empty','challenge'].includes(sp)&&g.enemies.some(e=>!e.dead&&e.room===cur);
   if(needsFight&&!cur.cleared&&!cur.locked&&g.enemies.some(e=>!e.dead&&e.room===cur)){
     cur.locked=true;
+    cur.engageT=0;cur.allAwake=false;
     g.lockedRoom=cur;
     for(const e of g.enemies)if(e.room===cur&&!e.dead)e.active=true;
     beep(180,0.3,'square',0.09);
@@ -1932,6 +1985,12 @@ function updateRun(g,dt){
   if(g.lockedRoom){
     const lr=g.lockedRoom;
     const anyAlive=g.enemies.some(e=>!e.dead&&e.room===lr);
+    // 开打 2.5 秒后全房都该醒：以撒是"进门即战"，不能让角落的怪一直装睡
+    lr.engageT=(lr.engageT||0)+dt;
+    if(lr.engageT>2.5&&!lr.allAwake){
+      lr.allAwake=true;
+      alertRoom(g,lr.cx,lr.cy,9999,0.3);
+    }
     if(!anyAlive||lr.cleared){
       // 挑战房：清完一波还有下一波
       if(lr.roomType&&lr.roomType.special==='challenge'&&lr.challengeStarted&&(lr.wave||1)<3&&!lr.cleared){
@@ -1961,6 +2020,27 @@ function updateRun(g,dt){
     if(!e.active){
       if(e.room&&e.room.locked)e.active=true;
       else continue;
+    }
+    // 发现判定：进了自己的触发距离才醒来，否则原地待机或小步游走
+    if(!e.awake){
+      if(e.boss||e.guard){
+        e.awake=true;
+      }else if(noticeEnemy(g,e,p,d)){
+        e.awake=true;
+        e.warnT=e.type==='stone'?0.45:e.type==='tree'?0.40:0.32;
+        e.atkFlash=Math.max(e.atkFlash,0.14);
+      }else{
+        enemyIdle(g,e,dt);
+        continue;
+      }
+    }
+    // 警觉前摇：站住、转身盯着你，给玩家一个反应的拍子，不无脑贴脸
+    if(e.warnT>0){
+      e.warnT-=dt;
+      e.dir=Math.atan2(p.y-e.y,p.x-e.x);
+      e.atkFlash=Math.max(e.atkFlash,0.05);
+      if(e.warnT>0)continue;
+      e.warnT=0;
     }
     if(e.type==='bone'){
       const a=Math.atan2(p.y-e.y,p.x-e.x);
@@ -2331,7 +2411,7 @@ function bossRunPat(g,e,dt,phase,tier,d){
       for(let i=0;i<n;i++){
         const ang=i/n*Math.PI*2+rand(0,1);
         spawnEnemy(g,pick(pool),e.x+Math.cos(ang)*48,e.y+Math.sin(ang)*48,1+0.45*(g.week-1),e.room);
-        const m=g.enemies[g.enemies.length-1];m.active=true;
+        const m=g.enemies[g.enemies.length-1];m.active=true;m.awake=true;m.warnT=0;
         g.fx.push({type:'ring',x:m.x,y:m.y,r:2,max:26,color:'#aa66dd',t:0.35});
       }
       beep(240,0.25,'triangle',0.06);
@@ -3618,6 +3698,17 @@ function drawEnemy(e,g){
     ctx.drawImage(img,e.x-w/2,e.y+e.r-h+bob,w,h);
     if(e.flash>0){ctx.restore()}
     if(e.type==='boss')drawTextWorld('妖王',e.x,e.y-e.r-18,'#ff6666',10);
+    // 警觉：头顶一个闪动的叹号，提示"它看见你了，正要扑"
+    if(e.warnT>0&&!e.boss){
+      ctx.save();
+      ctx.globalAlpha=0.62+0.38*Math.abs(Math.sin(performance.now()/90));
+      ctx.fillStyle='#ffd24a';
+      ctx.font=font(13,true);
+      ctx.textAlign='center';
+      ctx.fillText('!',e.x,e.y+e.r-h-7);
+      ctx.textAlign='left';
+      ctx.restore();
+    }
     return;
   }
   const fl=e.flash>0;
