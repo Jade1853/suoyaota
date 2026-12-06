@@ -334,6 +334,193 @@ function shootBullet(g,a,spd,dmg,opt){
   };
   g.bullets.push(b);return b;
 }
+// —— 爆炸 ——
+// 参考《以撒的结合》的做法：爆炸不是"一个扩散的圆环"，而是几层东西叠起来的——
+// 1) 起手一瞬白闪；2) 三层不规则火团（暗色外缘 → 主色 → 亮色芯），圆与圆合在同一条路径里填，
+//    重叠处不会出现接缝；3) 一圈白亮冲击环，后面再跟一圈更淡的尘环；
+// 4) 崩出去的碎屑（带重力，飞到外面再往下掉）与细火星；5) 后段翻起来的灰烟；
+// 6) 地面上留一片焦土，慢慢淡掉；7) 屏幕轻震。
+// 统一由 aoeEnemies 调用，所以火、水、血、金、符箓的爆炸都走这一套，只是颜色不同。
+function frac01(v){return ((v%1)+1)%1}
+function rgbaHex(hex,a){
+  const h=(hex&&hex.charAt(0)==='#')?hex:'#ff7a3a';
+  const r=parseInt(h.slice(1,3),16)||0,g=parseInt(h.slice(3,5),16)||0,b=parseInt(h.slice(5,7),16)||0;
+  return 'rgba('+r+','+g+','+b+','+clamp(a,0,1).toFixed(3)+')';
+}
+// 按传入的主色推出一套爆炸用色：亮芯、主色、压深的外缘、去饱和的灰烟
+function boomPalette(c){
+  let base=[255,140,60];
+  if(typeof c==='string'&&c.charAt(0)==='#'){
+    if(c.length===7)base=[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
+    else if(c.length===4)base=[parseInt(c.charAt(1)+c.charAt(1),16),parseInt(c.charAt(2)+c.charAt(2),16),parseInt(c.charAt(3)+c.charAt(3),16)];
+  }
+  if(!base||base.some(isNaN))base=[255,140,60];
+  const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+  const hx=(a)=>'#'+a.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
+  // 暖色往黄里提、冷色往白里提：不然火的亮芯会烧成一团灰白，看着像烟不像火
+  const warm=base[0]>=base[2];
+  return {
+    core: warm?'#fff4cc':'#f4fcff',
+    hot:  hx(mix(base,warm?[255,226,90]:[255,255,255],warm?0.70:0.48)),
+    mid:  hx(base),
+    deep: hx(mix(base,warm?[120,4,0]:[10,26,44],warm?0.60:0.55)),
+    smoke:hx(mix(base,[34,30,26],0.85))
+  };
+}
+// 爆炸的"火团"不是一整块实心圆饼，而是一大把互相叠着的圆粒：
+// 越靠近中心越亮（白 → 亮黄 → 橙 → 暗红），整体往外撑开后再一起淡掉，
+// 圆粒之间留有空隙，所以轮廓是毛糙的、有厚度的，这就是以撒那种爆炸的质感。
+function addExplosion(g,x,y,r,color,opt){
+  opt=opt||{};
+  const R=Math.max(16,r);
+  const pal=boomPalette(color||'#ff7a3a');
+  const h=Math.random()*97.3;
+  const hs=(i,j)=>frac01(Math.sin(i*12.9898+j*78.233+h*17.7)*43758.5453);
+  // 火粒：起始半径决定颜色（内亮外暗），末半径决定能崩多远
+  const glow=[];
+  for(let i=0;i<54;i++){
+    const d0=0.05+0.34*hs(i,1),d1=0.85+0.35*hs(i,2);
+    const isCore=d0<0.10;
+    glow.push({
+      a:hs(i,3)*6.2832,d0:d0,d1:d1,
+      // 白心粒要小一号、并且比别的先退，不然整团会一直顶着一块奶白
+      s:R*(0.042+0.072*hs(i,4))*(isCore?0.6:1),
+      col:isCore?pal.core:d0<0.18?pal.hot:d0<0.28?pal.mid:pal.deep,
+      lag:hs(i,5)*0.14,fa:isCore?2.0:0.85
+    });
+  }
+  // 先画暗的、远的，再画亮的、近的：亮粒压在上面，中心才会是白黄一团
+  glow.sort((a,b)=>b.d0-a.d0);
+  // 黑烟：以撒的爆炸最显眼的就是盖在火上的几团黑烟
+  const smoke=[];
+  for(let i=0;i<9;i++)smoke.push({ang:hs(i,6)*6.2832,d0:0.14+0.30*hs(i,7),
+    s:R*(0.07+0.07*hs(i,8)),lag:hs(i,9)*0.12,amp:0.17+0.13*hs(i,17)});
+  // 碎屑：往外崩，同时被重力拽下来，看得出是碎砖石
+  const bits=[];
+  for(let i=0;i<12;i++){
+    bits.push({a:hs(i,10)*6.2832,v:0.95+0.55*hs(i,11),s:2+Math.round(hs(i,12)*2),
+      up:-26-52*hs(i,13),col:i%3===0?pal.hot:(i%3===1?pal.mid:pal.deep)});
+  }
+  // 火星：更细、飞得更远，带一小截拖尾
+  const sparks=[];
+  for(let i=0;i<16;i++)sparks.push({a:hs(i,14)*6.2832,v:0.72+0.38*hs(i,15),s:1+Math.round(hs(i,16))});
+  const dur=opt.dur||(0.42+Math.min(0.24,R/340));
+  const f={type:'boom',x:x,y:y,r:R,dur:dur,t:dur,pal:pal,glow:glow,smoke:smoke,bits:bits,sparks:sparks,seed:h};
+  g.fx.push(f);
+  if(!opt.noScorch&&R>=26)addScorch(g,x,y,R*0.58);
+  // 屏幕震动：半径越大晃得越明显，取最强的那个
+  const amp=clamp(R/15,1.2,6.5);
+  if(!(g.shakeT>0)||(g.shakeAmp||0)<amp){g.shakeT=0.24;g.shakeDur=0.24;g.shakeAmp=amp}
+  if(!opt.quiet)sndBoom(R/58);
+  return f;
+}
+function drawBoom(f){
+  const p=clamp(1-f.t/f.dur,0,1),R=f.r,pal=f.pal,life=1-p;
+  const out=1-Math.pow(1-p,2.1);        // 往外撑开的进度，起手最快
+  ctx.save();
+  // 1) 起手白闪：一瞬就收掉，给"炸开"定个节拍
+  if(p<0.20){
+    const k=1-p/0.20;
+    ctx.globalAlpha=0.95*k;
+    ctx.fillStyle=pal.core;
+    ctx.beginPath();ctx.arc(f.x,f.y,Math.max(2,R*(0.16+0.20*(1-k))),0,6.2832);ctx.fill();
+  }
+  // 2) 火粒：内亮外暗的圆粒一起撑开，之间留缝，轮廓才毛糙
+  // 同色的圆粒并成一条路径一次填充：60 粒逐个 fill 在软件渲染下很贵，合批后只填四次
+  for(const col of [pal.deep,pal.mid,pal.hot,pal.core]){
+    let al=0;
+    ctx.beginPath();
+    for(const b of f.glow){
+      if(b.col!==col)continue;
+      // 火粒只活到六成时间：前期是一团火，之后让位给黑烟（以撒的火也是这样很快收掉的）
+      const q=clamp((p-b.lag*0.5)/(0.58-b.lag*0.5),0,1);
+      // 按各自的初始半径同比例放大：里层的白黄粒始终留在中心，外层才往外撑，
+      // 整团是"从中心涨开"而不是所有粒一起平移（那样中间会空成一个圈）
+      const d=R*b.d0*(0.48+1.0*(1-Math.pow(1-q,2.0))*b.d1);
+      const rr=Math.max(1,b.s*(0.82+0.3*q));
+      const bx=Math.round(f.x+Math.cos(b.a)*d),by=Math.round(f.y+Math.sin(b.a)*d*0.86);
+      ctx.moveTo(bx+rr,by);ctx.arc(bx,by,rr,0,6.2832);
+      const a=clamp(Math.pow(1-q,b.fa),0,1);
+      if(a>al)al=a;
+    }
+    if(al>0.01){ctx.globalAlpha=al;ctx.fillStyle=col;ctx.fill()}
+  }
+  // 3) 黑烟：盖在火上，往上升、往外散，火灭了它还在，最后自己淡掉
+  const sp=clamp((p-0.34)/0.66,0,1);
+  if(sp>0){
+    ctx.fillStyle=pal.smoke;
+    for(const s of f.smoke){
+      const q=clamp((sp-s.lag)/(1-s.lag),0,1);
+      const d=R*(s.d0+0.12*q),rr=Math.max(2,Math.round(s.s*(0.8+1.0*q)));
+      const bx=Math.round(f.x+Math.cos(s.ang)*d),by=Math.round(f.y+Math.sin(s.ang)*d*0.8-34*q);
+      ctx.globalAlpha=s.amp*Math.min(1,q*2.6)*Math.pow(1-q,0.9);
+      ctx.beginPath();ctx.arc(bx,by,rr,0,6.2832);ctx.fill();
+    }
+  }
+  // 4) 冲击环：一圈细亮线从中心推开、很快消失（画粗了就像套了个气球）
+  const rw=clamp(1-p/0.55,0,1);
+  if(rw>0){
+    const rr=R*(0.22+1.0*(1-Math.pow(1-p,2.4)));
+    ctx.globalAlpha=Math.pow(rw,1.4);
+    ctx.strokeStyle=rgbaHex('#fff6dd',0.85);
+    ctx.lineWidth=Math.max(1,2.4*rw);
+    ctx.beginPath();ctx.arc(f.x,f.y,rr,0,6.2832);ctx.stroke();
+  }
+  // 5) 碎屑：先崩到外面，再被重力拉下来
+  for(const b of f.bits){
+    const d=R*b.v*Math.pow(p,0.68);
+    const bx=Math.round(f.x+Math.cos(b.a)*d);
+    const by=Math.round(f.y+Math.sin(b.a)*d*0.8+b.up*p+120*p*p);
+    ctx.globalAlpha=clamp(life*2.6,0,1);
+    ctx.fillStyle=b.col;
+    ctx.fillRect(bx-Math.round(b.s/2),by-Math.round(b.s/2),b.s,b.s);
+  }
+  // 6) 火星：飞得最远，朝中心拖一小截亮尾
+  for(const s of f.sparks){
+    if(p>0.66)break;
+    const d=R*s.v*Math.pow(p,0.55);
+    const bx=Math.round(f.x+Math.cos(s.a)*d),by=Math.round(f.y+Math.sin(s.a)*d*0.82);
+    ctx.globalAlpha=clamp((1-p*1.35)*1.2,0,1);
+    ctx.fillStyle=pal.hot;
+    ctx.fillRect(bx,by,s.s,s.s);
+    ctx.globalAlpha*=0.45;
+    ctx.fillRect(Math.round(bx-Math.cos(s.a)*2.6*s.s),Math.round(by-Math.sin(s.a)*2.1*s.s),s.s,s.s);
+    ctx.globalAlpha*=0.7;
+    ctx.fillRect(Math.round(bx-Math.cos(s.a)*5.4*s.s),Math.round(by-Math.sin(s.a)*4.4*s.s),s.s,s.s);
+  }
+  ctx.restore();
+}
+// 焦土：炸过的地方地面留一块暗斑，边缘靠几个圆咬成不规则形，几秒内淡掉
+function addScorch(g,x,y,r){
+  if(!g.scorches)g.scorches=[];
+  if(g.scorches.length>24)g.scorches.splice(0,g.scorches.length-24);
+  const h=Math.random()*90,blobs=[];
+  for(let i=0;i<7;i++){
+    blobs.push({
+      a:frac01(Math.sin(i*7.13+h)*91.7)*6.2832,
+      d:r*(0.12+0.55*frac01(Math.sin(i*3.31+h)*17.3)),
+      s:r*(0.26+0.34*frac01(Math.sin(i*5.71+h)*23.1))
+    });
+  }
+  g.scorches.push({x:x,y:y,r:r,t:2.6,dur:2.6,blobs:blobs});
+}
+function drawScorches(g){
+  if(!g.scorches||!g.scorches.length)return;
+  for(const s of g.scorches){
+    const k=s.t/s.dur;
+    ctx.save();
+    ctx.globalAlpha=0.30*Math.min(1,k*2.4)*k;
+    ctx.fillStyle='#2b2018';
+    ctx.beginPath();
+    for(const b of s.blobs){
+      const bx=Math.round(s.x+Math.cos(b.a)*b.d),by=Math.round(s.y+Math.sin(b.a)*b.d*0.6);
+      const rr=Math.max(1,Math.round(b.s));
+      ctx.moveTo(bx+rr,by);ctx.arc(bx,by,rr,0,6.2832);
+    }
+    ctx.fill();
+    ctx.restore();
+  }
+}
 // 范围伤害（对敌）
 function aoeEnemies(g,x,y,r,dmg,color,opt){
   let n=0;
@@ -341,8 +528,12 @@ function aoeEnemies(g,x,y,r,dmg,color,opt){
     if(e.dead)continue;
     if(dist({x:x,y:y},e)<=r+e.r){damageEnemy(g,e,dmg);n++}
   }
-  g.fx.push({type:'ring',x:x,y:y,r:r*0.25,max:r,color:color||'#ffcc66',t:0.32});
-  if(!opt||!opt.quiet)beep(240,0.1,'triangle',0.05);
+  if(opt&&opt.ringOnly){
+    g.fx.push({type:'ring',x:x,y:y,r:r*0.25,max:r,color:color||'#ffcc66',t:0.32});
+    if(!opt.quiet)beep(240,0.1,'triangle',0.05);
+  }else{
+    addExplosion(g,x,y,r,color,opt);
+  }
   return n;
 }
 function healPlayerPct(g,frac){
@@ -993,6 +1184,44 @@ const sndPick=()=>beep(1200,0.12,'sine',0.07);
 const sndHurt=()=>beep(140,0.25,'sawtooth',0.1);
 const sndDoor=()=>beep(520,0.2,'triangle',0.08);
 
+// 爆炸声：参考以撒的闷响——先一层短促白噪声（低通由亮到闷），再叠一记低频下坠
+let boomNoiseBuf=null,boomSndAt=-999;
+function sndBoom(scale){
+  try{
+    if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    // 连环爆炸时不叠着响，否则声音糊成一团；60 毫秒内只放一记
+    const now=performance.now();
+    if(now-boomSndAt<60)return;
+    boomSndAt=now;
+    const t0=audioCtx.currentTime,s=clamp(scale||1,0.5,1.8);
+    if(!boomNoiseBuf){
+      const len=Math.floor(audioCtx.sampleRate*0.5);
+      boomNoiseBuf=audioCtx.createBuffer(1,len,audioCtx.sampleRate);
+      const d=boomNoiseBuf.getChannelData(0);
+      for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+    }
+    const src=audioCtx.createBufferSource();src.buffer=boomNoiseBuf;
+    const lp=audioCtx.createBiquadFilter();lp.type='lowpass';
+    lp.frequency.setValueAtTime(2400*s,t0);
+    lp.frequency.exponentialRampToValueAtTime(180,t0+0.40);
+    const gn=audioCtx.createGain();
+    gn.gain.setValueAtTime(0.0001,t0);
+    gn.gain.exponentialRampToValueAtTime(0.20*s,t0+0.012);
+    gn.gain.exponentialRampToValueAtTime(0.0008,t0+0.42);
+    src.connect(lp);lp.connect(gn);gn.connect(audioCtx.destination);
+    src.start(t0);src.stop(t0+0.46);
+    // 低频闷响：从高一点迅速坠下去，才有"炸开"的重量
+    const o=audioCtx.createOscillator(),g2=audioCtx.createGain();
+    o.type='sine';
+    o.frequency.setValueAtTime(130*Math.sqrt(s),t0);
+    o.frequency.exponentialRampToValueAtTime(40,t0+0.28);
+    g2.gain.setValueAtTime(0.22*s,t0);
+    g2.gain.exponentialRampToValueAtTime(0.0008,t0+0.32);
+    o.connect(g2);g2.connect(audioCtx.destination);
+    o.start(t0);o.stop(t0+0.34);
+  }catch(e){}
+}
+
 const keys={};
 addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;keys[e.code]=true;
   if(e.key==='Tab')e.preventDefault();
@@ -1263,14 +1492,17 @@ const ROOM_TYPES=[
 // 障碍摆放统一使用上面的用户布局 ROOM_LAYOUTS，不再使用旧预设图案
 
 // solidOnly=true 只查挡路障碍；false 连地面障碍（妖火/蛛网）一起查
-function obstAt(g,x,y,r,solidOnly){
+// walk=true 按"走路"算：石柱只有柱础挡脚，柱身是画面高度，人能绕到柱子后面去
+function obstAt(g,x,y,r,solidOnly,walk){
   for(const rm of g.rooms){
     // 先用房间包围盒快速剔除：只检查与查询点相交的房间，房间多时省去大量无谓遍历
     if(x+r<rm.x||x-r>rm.x+rm.w||y+r<rm.y||y-r>rm.y+rm.h)continue;
     for(const o of rm.obstacles||[]){
       if(o.broken)continue;
       if(solidOnly!==false&&!OBST[o.kind].solid)continue;
-      if(x+r>o.x&&x-r<o.x+o.w&&y+r>o.y&&y-r<o.y+o.h)return o;
+      let ox=o.x,oy=o.y,ow=o.w,oh=o.h;
+      if(walk&&o.kind==='pillar'){oy=o.y+o.h-22;oh=22}
+      if(x+r>ox&&x-r<ox+ow&&y+r>oy&&y-r<oy+oh)return o;
     }
   }
   return null;
@@ -1324,13 +1556,12 @@ function breakObst(g,o){
   g.fx.push({type:'burst',x:cx,y:cy,t:0.4,color:'#b8a888',n:8});
   beep(200,0.16,'square',0.06);
   if(OBST[o.kind].boom){
-    g.fx.push({type:'ring',x:cx,y:cy,r:8,max:78,color:'#ff8844',t:0.35});
+    addExplosion(g,cx,cy,78,'#ff8844');
     for(const e of g.enemies){
       if(!e.dead&&dist(e,{x:cx,y:cy})<78)damageEnemy(g,e,45*(1+g.buffs.atk));
     }
     if(dist(g.player,{x:cx,y:cy})<62)damagePlayer(g,18);
     alertRoom(g,cx,cy,150,0.2);   // 爆炸声会惊动附近的怪
-    beep(90,0.35,'sawtooth',0.12);
   }
   // 打碎容器类障碍会掉落东西，这是以撒里石头最核心的乐趣
   if(o.kind==='rock'||o.kind==='urn'){
@@ -1350,6 +1581,7 @@ function freeSpot(g,r,margin){
 
 function genFloor(g){
   g.enemies=[];g.bullets=[];g.ebullets=[];g.pickups=[];g.chests=[];g.fx=[];g.zones=[];
+  g.scorches=[];g.shakeT=0;g.shakeAmp=0;
   g.rooms=[];g.areas=[];g.stairs=null;g.bossGate=null;g.curRoom=null;g.lockedRoom=null;
   const isBoss=BIG_BOSS_FLOORS.includes(g.floor);
   const st=floorStage(g.floor);
@@ -1679,8 +1911,8 @@ function inAreas(g,x,y){
 
 function moveInAreas(g,ent,nx,ny){
   const r=ent.r*0.7;
-  if(inAreas(g,nx-r,ent.y-r)&&inAreas(g,nx+r,ent.y-r)&&inAreas(g,nx-r,ent.y+r)&&inAreas(g,nx+r,ent.y+r)&&!obstAt(g,nx,ent.y,r))ent.x=nx;
-  if(inAreas(g,ent.x-r,ny-r)&&inAreas(g,ent.x+r,ny-r)&&inAreas(g,ent.x-r,ny+r)&&inAreas(g,ent.x+r,ny+r)&&!obstAt(g,ent.x,ny,r))ent.y=ny;
+  if(inAreas(g,nx-r,ent.y-r)&&inAreas(g,nx+r,ent.y-r)&&inAreas(g,nx-r,ent.y+r)&&inAreas(g,nx+r,ent.y+r)&&!obstAt(g,nx,ent.y,r,true,true))ent.x=nx;
+  if(inAreas(g,ent.x-r,ny-r)&&inAreas(g,ent.x+r,ny-r)&&inAreas(g,ent.x-r,ny+r)&&inAreas(g,ent.x+r,ny+r)&&!obstAt(g,ent.x,ny,r,true,true))ent.y=ny;
 }
 
 function movePlayerClamped(g,nx,ny){
@@ -1689,10 +1921,10 @@ function movePlayerClamped(g,nx,ny){
     const r=p.r*0.7,pad=10;
     const ox=p.x;
     p.x=clamp(nx,lr.x+pad+r,lr.x+lr.w-pad-r);
-    if(obstAt(g,p.x,p.y,r))p.x=ox;
+    if(obstAt(g,p.x,p.y,r,true,true))p.x=ox;
     const oy=p.y;
     p.y=clamp(ny,lr.y+pad+r,lr.y+lr.h-pad-r);
-    if(obstAt(g,p.x,p.y,r))p.y=oy;
+    if(obstAt(g,p.x,p.y,r,true,true))p.y=oy;
   }else{
     moveInAreas(g,p,nx,ny);
   }
@@ -1701,10 +1933,10 @@ function movePlayerClamped(g,nx,ny){
 function tryAxisMove(g,e,nx,ny,r,pad,rm){
   const ox=e.x;
   const tx=clamp(nx,rm.x+pad+r,rm.x+rm.w-pad-r);
-  if(!obstAt(g,tx,e.y,r))e.x=tx;
+  if(!obstAt(g,tx,e.y,r,true,true))e.x=tx;
   const oy=e.y;
   const ty=clamp(ny,rm.y+pad+r,rm.y+rm.h-pad-r);
-  if(!obstAt(g,e.x,ty,r))e.y=ty;
+  if(!obstAt(g,e.x,ty,r,true,true))e.y=ty;
   return Math.hypot(e.x-ox,e.y-oy);
 }
 
@@ -1723,7 +1955,7 @@ function moveEnemyRect(g,e,nx,ny){
   const ux=dx/len,uy=dy/len;
   // 前方探测到障碍：沿切线绕行，避免直线顶在障碍上卡死
   const probe=Math.max(len+r*0.5,14);
-  if(obstAt(g,e.x+ux*probe,e.y+uy*probe,r)){
+  if(obstAt(g,e.x+ux*probe,e.y+uy*probe,r,true,true)){
     const tx=-uy*e.avoidSign,ty=ux*e.avoidSign;
     const moved=tryAxisMove(g,e,e.x+tx*len,e.y+ty*len,r,pad,rm);
     if(moved<len*0.3)e.avoidSign*=-1;
@@ -2824,8 +3056,14 @@ function inBattle(g){
   return g.enemies.some(e=>!e.dead&&e.room===cur);
 }
 
+// 是否在清静石室：参悟必须在石室里静心，修炼（圆满后领取）不限地点
+function inStoneRoom(g){
+  const r=g&&g.curRoom;
+  return !!(r&&r.roomType&&r.roomType.id==='empty');
+}
+
 function startMeditate(g){
-  g.meditate={stage:'select',tab:'gongfa',sel:0,q:null,timeLeft:0,result:null,resultT:0,picked:-1};
+  g.meditate={stage:'select',tab:'gongfa',sel:0,q:null,timeLeft:0,result:null,resultT:0,picked:-1,hint:'',hintT:0};
 }
 
 function trainGongfa(g,gfid){
@@ -2926,6 +3164,7 @@ function answerQuestion(g,i){
 function updateMeditate(g,dt){
   const m=g.meditate;
   if(!m)return;
+  if(m.hintT>0)m.hintT-=dt;
   if(m.stage==='select'){
     if(!m.tab)m.tab='gongfa';
     const inv=m.tab==='mishu'?(g.mishuInv||[]):g.gongfaInv;
@@ -2964,6 +3203,9 @@ function updateMeditate(g,dt){
           }else{
             trainMishu(g,id);
           }
+        }else if(!inStoneRoom(g)){
+          m.hint='参悟秘术需回清静石室，此处只能修炼已圆满的';m.hintT=2.2;
+          beep(160,0.1,'square',0.05);
         }else{
           const cost=mishuWudaoCost(id);
           if(meta.wudao<cost){
@@ -2990,6 +3232,9 @@ function updateMeditate(g,dt){
           }else{
             trainGongfa(g,gfid);
           }
+        }else if(!inStoneRoom(g)){
+          m.hint='参悟功法需回清静石室，此处只能修炼已圆满的';m.hintT=2.2;
+          beep(160,0.1,'square',0.05);
         }else{
           // 参悟
           const cost=JINGJIE[ji].cost;
@@ -3165,8 +3410,13 @@ function drawMeditate(g){
   ctx.fillStyle='rgba(20,16,30,0.97)';roundRect(px,py,pw,ph,10);ctx.fill();
   ctx.strokeStyle='#c8a860';ctx.lineWidth=1.5;roundRect(px+0.75,py+0.75,pw-1.5,ph-1.5,10);ctx.stroke();ctx.lineWidth=1;
   drawTextCenter('参 悟 秘 典',py+24,'#ffe9a8',15,true);
-  ctx.fillStyle='#8a8496';ctx.font=font(8);ctx.textAlign='center';
-  ctx.fillText('脱战即可参悟 · T/ESC 关闭 · 上下选择 · 左右切页 · E 参悟或修炼',VW/2,py+40);
+  const stone=inStoneRoom(g);
+  ctx.font=font(8);ctx.textAlign='center';
+  ctx.fillStyle=stone?'#8a8496':'#e0a060';
+  ctx.fillText(stone
+    ?'清静石室 · 可参悟也可修炼 · T/ESC 关闭 · 上下选择 · 左右切页 · E 确认'
+    :'此处非石室：只能修炼已圆满的 · 参悟请回清静石室 · T/ESC 关闭',
+    VW/2,py+40);
   ctx.textAlign='left';
   // 功法 / 秘术 双标签
   [['gongfa','功 法',g.gongfaInv.length],['mishu','秘 术',(g.mishuInv||[]).length]].forEach((t,i)=>{
@@ -3258,6 +3508,8 @@ function drawMeditate(g){
       ctx.textAlign='left';
     }
   }
+  // 地点提示：在非石室按 E 想参悟时，面板里给一句明确的话
+  if(m.hintT>0)drawTextCenter(m.hint,py+ph-66,'#ff9a8a',9,true);
   // 手动突破按钮：按 B 或点击（只认功法，秘术不给突破资格）
   if(hasBreakQual(g)){
     const bx2=VW/2-90,by2=py+ph-24;
@@ -4015,8 +4267,9 @@ function updateRun(g,dt){
       b.life=0;continue;
     }
     // 飞剑撞到障碍：挡路的受损，可打碎的（石头/瓦罐/火药桶/妖火）会被打碎
+    // 蛛网这类只减速的地面障碍不拦法球，直接穿过去
     const oh=obstAt(g,b.x,b.y,b.r,false);
-    if(oh){
+    if(oh&&(OBST[oh.kind].hp>0||OBST[oh.kind].solid)){
       if(OBST[oh.kind].hp>0){
         oh.hp-=b.dmg;oh.flash=0.1;
         if(oh.hp<=0)breakObst(g,oh);
@@ -4105,13 +4358,10 @@ function updateRun(g,dt){
             if(z.slow&&!e.dead)slowEnemy(e,2,z.slow);
             if(z.knock&&!e.dead)knockEnemy(g,e,Math.atan2(e.y-z.y,e.x-z.x),z.knock);
           }
-          g.fx.push({type:'ring',x:z.x,y:z.y,r:z.r*0.28,max:z.r,color:z.color,t:0.32});
-          if(n>0)beep(150,0.12,'sawtooth',0.04);
+          addExplosion(g,z.x,z.y,z.r,z.color,{quiet:n===0});
         }else{
           if(dist(z,p)<z.r+2)damagePlayer(g,z.dmg);
-          g.fx.push({type:'ring',x:z.x,y:z.y,r:z.r*0.28,max:z.r,color:z.color,t:0.32});
-          g.fx.push({type:'ring',x:z.x,y:z.y,r:z.r*0.1,max:z.r*0.7,color:'#ffffff',t:0.2});
-          beep(130,0.18,'sawtooth',0.05);
+          addExplosion(g,z.x,z.y,z.r,z.color);
         }
       }
     }
@@ -4208,6 +4458,13 @@ function updateRun(g,dt){
     g.bossIntro.t-=dt;
     if(g.bossIntro.t<=0)g.bossIntro=null;
   }
+
+  // 爆炸留下的焦土慢慢淡掉；屏幕震动跟着衰减
+  if(g.scorches){
+    for(const s of g.scorches)s.t-=dt;
+    g.scorches=g.scorches.filter(s=>s.t>0);
+  }
+  if(g.shakeT>0)g.shakeT=Math.max(0,g.shakeT-dt);
 
   for(const f of g.fx)f.t-=dt;
   g.fx=g.fx.filter(f=>f.t>0);
@@ -4821,6 +5078,82 @@ function fireGlow(){
   fireGlowImg=c;return c;
 }
 
+// 主题色相：原先每帧对每张障碍图设 ctx.filter='hue-rotate(...)'，障碍多的房间实测 148ms/帧、
+// 只有 7 帧；改成第一次用到时生成一张着色副本，之后直接 drawImage
+const OBST_TINT={};
+function obstImgTinted(img,hue,key){
+  if(!hue||!img||!img.width)return img;
+  const k=hue+'|'+key;
+  let c=OBST_TINT[k];
+  if(!c){
+    c=document.createElement('canvas');
+    c.width=img.width;c.height=img.height;
+    const g2=c.getContext('2d');
+    g2.imageSmoothingEnabled=false;
+    if('filter' in g2)g2.filter='hue-rotate('+hue+'deg)';
+    g2.drawImage(img,0,0);
+    OBST_TINT[k]=c;
+  }
+  return c;
+}
+
+// 单个障碍的绘制：石块/石柱/陶罐/妖火/蛛网/火药桶共用
+function drawObstacle(g,o,T,hue){
+  const OBST_IMG={rock:IMG.obsRock,pillar:IMG.obsPillar,urn:IMG.obsUrn,fire:IMG.obsFire,web:IMG.obsWeb,barrel:IMG.obsBarrel};
+  const cx=o.x+o.w/2,cy=o.y+o.h/2;
+  // 妖火两帧交替（170ms 一换），每根火相位错开，不会整屋一起闪
+  const ph=(o.pulse||0)*6.3;
+  const flick=((performance.now()/170+ph)|0)%2;
+  let img=OBST_IMG[o.kind];
+  if(o.kind==='fire'&&IMG.obsFire2&&IMG.obsFire2.width)img=flick?IMG.obsFire2:IMG.obsFire;
+  if(hue&&o.kind!=='fire'&&o.kind!=='web')img=obstImgTinted(img,hue,o.kind);
+  // 走到石柱后面时把柱子压淡：柱子只有柱础挡脚，人是站在柱身背后的
+  const p=g.player;
+  const dim=o.kind==='pillar'&&p&&p.x+p.r>o.x&&p.x-p.r<o.x+o.w&&p.y+p.r>o.y&&p.y-p.r<o.y+o.h;
+  ctx.save();
+  if(dim)ctx.globalAlpha=0.5;
+  if(o.kind!=='web'&&o.kind!=='fire'){
+    ctx.fillStyle='rgba(0,0,0,0.22)';
+    ctx.fillRect(o.x+3,o.y+o.h-3,o.w-2,4);
+  }
+  if(o.kind==='fire'){
+    // 叠加发光，像真的在照亮地砖，而不是糊一团脏色
+    const gl=fireGlow();
+    const gs=o.w*2.6;
+    const breathe=0.5+0.5*Math.sin(performance.now()/190+ph);
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
+    ctx.globalAlpha=0.46+0.16*breathe;
+    ctx.drawImage(gl,cx-gs/2,cy+o.h*0.30-gs*0.56,gs,gs);
+    ctx.restore();
+  }
+  if(img&&img.width){
+    const sc=Math.min(o.w/img.width,o.h/img.height);
+    const dw=img.width*sc,dh=img.height*sc;
+    // 妖火：左右轻摆（周期与两帧切换同步）+ 贴地，不上下飘
+    const sway=o.kind==='fire'?Math.sin(performance.now()/340+ph)*0.75:0;
+    const oy=o.kind==='fire'?o.y+(o.h-dh):o.y+(o.h-dh)/2;
+    ctx.drawImage(img,o.x+(o.w-dw)/2+sway,oy,dw,dh);
+  }else{
+    ctx.fillStyle=T.obstDark;ctx.fillRect(o.x,o.y+3,o.w,o.h-3);
+    ctx.fillStyle=T.obst;ctx.fillRect(o.x,o.y,o.w,6);
+  }
+  ctx.restore();
+  if(o.altar){
+    ctx.fillStyle='rgba(200,40,90,0.55)';
+    ctx.beginPath();ctx.arc(cx,cy,o.w*0.5+Math.sin(performance.now()/260)*2,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#ffdddd';ctx.fillRect(cx-2,cy-6,4,12);ctx.fillRect(cx-6,cy-2,12,4);
+  }
+  // 受损的障碍显示裂纹，打碎前给玩家反馈
+  if(o.maxHp>0&&o.hp<o.maxHp){
+    ctx.strokeStyle='rgba(20,16,12,0.65)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(o.x+4,o.y+5);ctx.lineTo(cx,o.y+o.h*0.55);ctx.lineTo(o.x+o.w-5,o.y+o.h-4);ctx.stroke();
+  }
+  if(o.flash>0){
+    ctx.fillStyle='rgba(255,255,255,0.55)';ctx.fillRect(o.x,o.y,o.w,o.h);
+  }
+}
+
 function renderRun(g){
   const p=g.player;
   ctx.save();
@@ -4829,6 +5162,12 @@ function renderRun(g){
     const k=g.bossIntro.t;
     const amp=Math.max(0,k-0.9)*22;
     shakeX=rand(-amp,amp);shakeY=rand(-amp,amp);
+  }
+  // 爆炸的余震：越接近爆炸瞬间晃得越狠，之后线性收掉
+  if(g.shakeT>0){
+    const k=clamp(g.shakeT/(g.shakeDur||0.26),0,1);
+    const amp=(g.shakeAmp||0)*k;
+    shakeX+=rand(-amp,amp);shakeY+=rand(-amp,amp);
   }
   ctx.translate(-g.camX+shakeX,-g.camY+shakeY);
   // 视口裁剪：一屏只显示当前一间房，绘制时跳过屏幕外的房间/障碍/敌人，避免深层房间多时整图重绘造成卡顿
@@ -4940,7 +5279,7 @@ function renderRun(g){
     ctx.restore();
   }
 
-  const OBST_IMG={rock:IMG.obsRock,pillar:IMG.obsPillar,urn:IMG.obsUrn,fire:IMG.obsFire,web:IMG.obsWeb,barrel:IMG.obsBarrel};
+  // 障碍绘制见 drawObstacle：主题色相用一次性着色副本，避免每帧对每张图现滤
   const OBST_HUE=[0,-16,140,-28,20];
   for(const r of g.rooms){
     if(!inView(r.x,r.y,r.w,r.h))continue;
@@ -4948,55 +5287,7 @@ function renderRun(g){
     const hue=OBST_HUE[r.theme]||0;
     for(const o of (r.obstacles||[])){
       if(o.broken||!inView(o.x,o.y,o.w,o.h))continue;
-      const cx=o.x+o.w/2,cy=o.y+o.h/2;
-      // 妖火两帧交替（170ms 一换），每根火相位错开，不会整屋一起闪
-      const ph=(o.pulse||0)*6.3;
-      const flick=((performance.now()/170+ph)|0)%2;
-      let img=OBST_IMG[o.kind];
-      if(o.kind==='fire'&&IMG.obsFire2&&IMG.obsFire2.width)img=flick?IMG.obsFire2:IMG.obsFire;
-      ctx.save();
-      if(o.kind!=='web'&&o.kind!=='fire'){
-        ctx.fillStyle='rgba(0,0,0,0.22)';
-        ctx.fillRect(o.x+3,o.y+o.h-3,o.w-2,4);
-      }
-      if(o.kind==='fire'){
-        // 叠加发光，像真的在照亮地砖，而不是糊一团脏色
-        const gl=fireGlow();
-        const gs=o.w*2.6;
-        const breathe=0.5+0.5*Math.sin(performance.now()/190+ph);
-        ctx.save();
-        ctx.globalCompositeOperation='lighter';
-        ctx.globalAlpha=0.46+0.16*breathe;
-        ctx.drawImage(gl,cx-gs/2,cy+o.h*0.30-gs*0.56,gs,gs);
-        ctx.restore();
-      }
-      if(img&&img.width){
-        if(hue&&o.kind!=='fire'&&o.kind!=='web')ctx.filter='hue-rotate('+hue+'deg)';
-        const sc=Math.min(o.w/img.width,o.h/img.height);
-        const dw=img.width*sc,dh=img.height*sc;
-        // 妖火：左右轻摆（周期与两帧切换同步）+ 贴地，不上下飘
-        const sway=o.kind==='fire'?Math.sin(performance.now()/340+ph)*0.75:0;
-        const oy=o.kind==='fire'?o.y+(o.h-dh):o.y+(o.h-dh)/2;
-        ctx.drawImage(img,o.x+(o.w-dw)/2+sway,oy,dw,dh);
-        ctx.filter='none';
-      }else{
-        ctx.fillStyle=T.obstDark;ctx.fillRect(o.x,o.y+3,o.w,o.h-3);
-        ctx.fillStyle=T.obst;ctx.fillRect(o.x,o.y,o.w,6);
-      }
-      ctx.restore();
-      if(o.altar){
-        ctx.fillStyle='rgba(200,40,90,0.55)';
-        ctx.beginPath();ctx.arc(cx,cy,o.w*0.5+Math.sin(performance.now()/260)*2,0,Math.PI*2);ctx.fill();
-        ctx.fillStyle='#ffdddd';ctx.fillRect(cx-2,cy-6,4,12);ctx.fillRect(cx-6,cy-2,12,4);
-      }
-      // 受损的障碍显示裂纹，打碎前给玩家反馈
-      if(o.maxHp>0&&o.hp<o.maxHp){
-        ctx.strokeStyle='rgba(20,16,12,0.65)';ctx.lineWidth=1;
-        ctx.beginPath();ctx.moveTo(o.x+4,o.y+5);ctx.lineTo(cx,o.y+o.h*0.55);ctx.lineTo(o.x+o.w-5,o.y+o.h-4);ctx.stroke();
-      }
-      if(o.flash>0){
-        ctx.fillStyle='rgba(255,255,255,0.55)';ctx.fillRect(o.x,o.y,o.w,o.h);
-      }
+      drawObstacle(g,o,T,hue);
     }
   }
 
@@ -5157,6 +5448,7 @@ function renderRun(g){
     ctx.fillStyle='rgba(255,255,255,0.5)';
     ctx.beginPath();ctx.arc(b.x-b.r*0.25,b.y-b.r*0.25,b.r*0.4,0,Math.PI*2);ctx.fill();
   }
+  drawScorches(g);
   drawFields(g);
   drawDecoys(g);
   for(const b of g.bullets){
@@ -5215,7 +5507,9 @@ function renderRun(g){
   }
 
   for(const f of g.fx){
-    if(f.type==='ring'){
+    if(f.type==='boom'){
+      drawBoom(f);
+    }else if(f.type==='ring'){
       ctx.strokeStyle=f.color;
       ctx.lineWidth=1.5;
       const pr=Math.max(0,(1-f.t/(f.dur||0.3))*f.max);
@@ -5698,75 +5992,161 @@ function drawEnemy(e,g){
   }
 }
 
+// 地面领域用的小图：火海一整片两百多簇、灵草近四百丛，原先每簇十几次 fillRect，
+// 实机一帧要 6～8ms；改成预渲染几种小图，每簇只 drawImage 一次
+const FIELD_SPR={};
+function fireSprites(){
+  if(FIELD_SPR.fire)return FIELD_SPR.fire;
+  const arr=[],shapes=[[3,14],[4,17],[5,20],[4,24]];
+  for(let f=0;f<3;f++){
+    for(let s=0;s<4;s++){
+      const wid=shapes[s][0],hgt=shapes[s][1];
+      const w=wid*2+8,h=hgt+5;
+      const c=document.createElement('canvas');c.width=w;c.height=h;
+      const q=c.getContext('2d');q.imageSmoothingEnabled=false;
+      const X=w/2-1,Y=h-1;
+      // 紧贴地面的矮火舌：横着拉宽，邻簇接上才连成火海
+      q.fillStyle='#ff7a20';q.fillRect(X-wid-3,Y-2,wid*2+8,3);
+      // 分三层收窄：底宽、腰略窄、顶尖；底色压深，整片才像烧起来而不是一串黄灯笼
+      q.fillStyle='#e83c0c';
+      q.fillRect(X-wid,Y-hgt,wid*2,Math.round(hgt*0.62));
+      q.fillRect(X-wid+1,Y-Math.round(hgt*0.8),wid*2-2,Math.round(hgt*0.3));
+      q.fillStyle='#ff6a1a';
+      q.fillRect(X-wid+1,Y-Math.round(hgt*0.52),wid*2-2,Math.round(hgt*0.4));
+      q.fillRect(X-wid+2,Y-Math.round(hgt*0.78),wid*2-4,Math.round(hgt*0.24));
+      q.fillStyle='#ffb23c';
+      q.fillRect(X-1,Y-Math.round(hgt*0.34),3,Math.round(hgt*0.22));
+      q.fillStyle='#ffe9a8';
+      q.fillRect(X-1,Y-Math.round(hgt*0.24),2,3);
+      arr.push(c);
+    }
+  }
+  FIELD_SPR.fire=arr;return arr;
+}
+function herbSprites(){
+  if(FIELD_SPR.herb)return FIELD_SPR.herb;
+  const arr=[],talls=[8,10,12,13];
+  for(let v=0;v<4;v++){
+    const tall=talls[v],mid=Math.round(tall*0.7),low=Math.round(tall*0.45);
+    const w=14,h=tall+4;
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    const q=c.getContext('2d');q.imageSmoothingEnabled=false;
+    const X=6,Y=h-1;
+    // 草根压一小条深绿，草才像从地里长出来
+    q.fillStyle='#3d7a3a';q.fillRect(X-4,Y-1,9,2);
+    q.fillStyle=v%2?'#6fc75a':'#4f9a45';
+    q.fillRect(X,Y-tall,2,tall);
+    q.fillRect(X-3,Y-mid,2,mid);
+    q.fillRect(X+2,Y-low,2,low);
+    // 两片斜叶向外张，草有体积
+    q.fillRect(X-5,Y-low-1,2,low-1);
+    q.fillRect(X+4,Y-low-2,2,low);
+    q.fillStyle='#c8f5a8';
+    q.fillRect(X,Y-tall,1,3);
+    q.fillRect(X-4,Y-mid,1,2);
+    if(v===3){q.fillStyle='#eaffd8';q.fillRect(X+3,Y-tall-1,2,2)}
+    arr.push(c);
+  }
+  FIELD_SPR.herb=arr;return arr;
+}
+
+// 整房暖光缓存：每帧现造径向渐变再填满一间房也要花时间，改成一张图按 fade 调透明度
+function fieldRoomGlow(w,h){
+  const k='glow'+w+'x'+h;
+  let c=FIELD_SPR[k];
+  if(!c){
+    c=document.createElement('canvas');c.width=w;c.height=h;
+    const q=c.getContext('2d');
+    const gr=q.createRadialGradient(w/2,h/2,10,w/2,h/2,Math.max(w,h)*0.72);
+    gr.addColorStop(0,'rgba(255,122,52,1)');
+    gr.addColorStop(1,'rgba(190,58,20,0.42)');
+    q.fillStyle=gr;q.fillRect(0,0,w,h);
+    FIELD_SPR[k]=c;
+  }
+  return c;
+}
+
 function drawFields(g){
   if(!g.fields||!g.fields.length)return;
   for(const f of g.fields){
     const life=clamp(1-f.t/f.dur,0,1);
     const fade=0.35+0.65*life;
+    const fr=v=>((v%1)+1)%1;
     if(f.kind==='heal'){
-      // 灵草：不铺绿色圆盘，改成一片小草丛，风一吹轻轻晃
+      // 灵草：预渲染的草丛小图，每丛一次 drawImage，风一吹整体轻晃
       ctx.save();
-      ctx.globalAlpha=0.05*fade;ctx.fillStyle='#7fe07f';
-      ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fill();
-      const step=26,tt=performance.now()/900;
+      const sprites=herbSprites();
+      const step=20,tt=performance.now()/900;
       for(let gy=f.y-f.r;gy<=f.y+f.r;gy+=step){
         for(let gx=f.x-f.r;gx<=f.x+f.r;gx+=step){
-          const h1=(Math.sin(gx*12.9898+gy*78.233)*43758.5453)%1;
-          const h2=(Math.sin(gx*39.346+gy*11.135)*24634.6345)%1;
-          const px=gx+(h1*0.9+0.05)*step,py=gy+(h2*0.9+0.05)*step;
-          if(dist({x:px,y:py},f)>f.r*0.95)continue;
-          const X=Math.round(px),Y=Math.round(py);
-          const sway=Math.sin(tt+h1*6.28)*1;
-          ctx.globalAlpha=(0.5+0.25*h2)*fade;
-          ctx.fillStyle=h1>0.6?'#8fe07f':'#5faa4f';
-          // 一丛三根草叶，中间高两边低
-          ctx.fillRect(X,Y-5,1,5);
-          ctx.fillRect(Math.round(X-2+sway),Y-3,1,4);
-          ctx.fillRect(Math.round(X+2+sway),Y-2,1,3);
-          ctx.fillStyle='#b8f0a0';
-          ctx.fillRect(X,Y-6,1,2);
+          const h1=fr(Math.sin(gx*12.9898+gy*78.233)*43758.5453);
+          const h2=fr(Math.sin(gx*39.346+gy*11.135)*24634.6345);
+          const px=gx+h1*step*0.92,py=gy+h2*step*0.92;
+          if(dist({x:px,y:py},f)>f.r*0.93)continue;
+          const spr=sprites[(h1*sprites.length)|0];
+          const sway=Math.sin(tt+h1*6.28)*1.4;
+          ctx.globalAlpha=(0.7+0.22*h2)*fade;
+          ctx.drawImage(spr,Math.round(px-spr.width/2+sway),Math.round(py-spr.height+1));
         }
       }
       ctx.restore();
     }else if(f.kind==='fire'||f.kind==='flame'){
-      // 火海：地面先透一层暖色，再按"抖动网格"铺火苗，避免糊成一整块橙色
+      // 火海：先烧出暖光与焦土，再按抖动网格铺火苗，苗间用矮火舌连成片
       ctx.save();
       const rm=g.curRoom;
-      if(rm){ctx.beginPath();ctx.rect(rm.x+6,rm.y+6,rm.w-12,rm.h-12);ctx.clip()}
-      ctx.globalAlpha=0.15*fade;ctx.fillStyle='#ff7a2a';
-      if(f.kind==='flame'){
-        ctx.beginPath();ctx.moveTo(f.x,f.y);
-        ctx.arc(f.x,f.y,f.r,f.ang-f.spread,f.ang+f.spread);ctx.closePath();ctx.fill();
+      // 火海用坐标范围收口，不走 clip：软件渲染下每帧换裁剪区比画火还贵
+      let bx0=f.x-f.r,bx1=f.x+f.r,by0=f.y-f.r,by1=f.y+f.r;
+      if(rm&&f.kind==='fire'){
+        bx0=Math.max(bx0,rm.x+6);bx1=Math.min(bx1,rm.x+rm.w-6);
+        by0=Math.max(by0,rm.y+6);by1=Math.min(by1,rm.y+rm.h-6);
       }else if(rm){
-        ctx.fillRect(rm.x+6,rm.y+6,rm.w-12,rm.h-12);
+        ctx.beginPath();ctx.rect(rm.x+6,rm.y+6,rm.w-12,rm.h-12);ctx.clip();
+      }
+      const t=performance.now()/1000;
+      if(f.kind==='flame'){
+        const gr=ctx.createRadialGradient(f.x,f.y,4,f.x,f.y,f.r);
+        gr.addColorStop(0,'rgba(255,126,48,'+(0.40*fade).toFixed(3)+')');
+        gr.addColorStop(0.6,'rgba(255,92,30,'+(0.20*fade).toFixed(3)+')');
+        gr.addColorStop(1,'rgba(255,60,20,0)');
+        ctx.fillStyle=gr;ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fill();
+      }else if(rm){
+        const gw=rm.w-12,gh=rm.h-12;
+        ctx.globalAlpha=0.26*fade;
+        ctx.drawImage(fieldRoomGlow(gw,gh),rm.x+6,rm.y+6);
+        ctx.globalAlpha=1;
       }else{
+        ctx.globalAlpha=0.18*fade;ctx.fillStyle='#ff7a2a';
         ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fill();
       }
-      // 抖动网格：44 像素一格，每格随机偏移与相位，看起来是连片的火而不是散点
-      const step=30;
-      const t=performance.now()/1000;
-      for(let gy=f.y-f.r;gy<=f.y+f.r;gy+=step){
-        for(let gx=f.x-f.r;gx<=f.x+f.r;gx+=step){
-          const h=(Math.sin(gx*12.9898+gy*78.233)*43758.5453)%1;
-          const h2=(Math.sin(gx*39.346+gy*11.135)*24634.6345)%1;
-          const px=gx+(h*0.9+0.05)*step;
-          const py=gy+(h2*0.9+0.05)*step;
-          if(f.kind==='flame'){if(dist({x:px,y:py},f)>f.r)continue}
-          else if(dist({x:px,y:py},f)>f.r*0.96)continue;
-          const ph=t*7+h*6.28;
-          const hgt=Math.round(9+Math.sin(ph)*3+h2*3);
-          const wid=h>0.45?4:3;
-          const X=Math.round(px),Y=Math.round(py);
-          ctx.globalAlpha=(0.5+0.22*Math.sin(ph*1.4))*fade;
-          // 分三层收窄：底宽、腰略窄、顶尖，读起来才是火苗而不是竖条
-          ctx.fillStyle='#ff5a1a';
-          ctx.fillRect(X-wid,Y-hgt,wid*2,Math.round(hgt*0.55));
-          ctx.fillRect(X-wid+1,Y-Math.round(hgt*0.75),wid*2-2,Math.round(hgt*0.3));
-          ctx.fillStyle='#ffa63a';
-          ctx.fillRect(X-wid+1,Y-Math.round(hgt*0.8),wid*2-2,Math.round(hgt*0.45));
-          ctx.fillRect(X-wid+2,Y-Math.round(hgt*0.95),wid*2-4,Math.round(hgt*0.25));
-          ctx.fillStyle='#ffe9a8';
-          ctx.fillRect(X-1,Y-Math.round(hgt*0.5),2,3);
+      // 焦土斑：不规则暗红块，砖面看起来真被烧过
+      const bn=Math.min(70,Math.round(f.r*0.14));
+      ctx.globalAlpha=0.32*fade;ctx.fillStyle='#5a2410';
+      for(let i=0;i<bn;i++){
+        const h1=fr(Math.sin(i*12.9898+1.7)*43758.5453);
+        const h2=fr(Math.sin(i*39.346+3.1)*24634.6345);
+        const sx=clamp(Math.round(f.x+(h1-0.5)*f.r*1.8),bx0,bx1-10);
+        const sy=clamp(Math.round(f.y+(h2-0.5)*f.r*1.8),by0,by1-6);
+        ctx.fillRect(sx,sy,5+Math.round(h1*7),4+Math.round(h2*5));
+      }
+      // 抖动网格：26 像素一格。火苗形状预渲染成 12 张小图（4 种高矮 × 3 帧），
+      // 每簇只 drawImage 一次；原先每簇十几次 fillRect，整片要 6ms 以上
+      const sprites=fireSprites();
+      const step=26;
+      for(let gy=by0;gy<=by1;gy+=step){
+        for(let gx=bx0;gx<=bx1;gx+=step){
+          const h1=fr(Math.sin(gx*12.9898+gy*78.233)*43758.5453);
+          const h2=fr(Math.sin(gx*39.346+gy*11.135)*24634.6345);
+          // 少量格子空出来，免得火苗排成整齐方阵
+          if(h2<0.05)continue;
+          const px=gx+h1*step*0.9,py=gy+h2*step*0.9;
+          if(dist({x:px,y:py},f)>f.r*0.94)continue;
+          const ph=t*6+h1*6.28;
+          // 形状跟格子走（不随帧变），帧随时间换：高矮错落 + 火苗跳动
+          const shape=(h1*4)|0;
+          const frame=((t*8+h1*5)|0)%3;
+          const spr=sprites[frame*4+(shape%4)];
+          ctx.globalAlpha=(0.74+0.22*Math.sin(ph*1.4))*fade;
+          ctx.drawImage(spr,Math.round(px-spr.width/2),Math.round(py-spr.height+1));
         }
       }
       ctx.restore();
@@ -5781,20 +6161,36 @@ function drawFields(g){
       }
       ctx.restore();
     }else if(f.kind==='sand'){
-      const sc1=f.ice?'#bfeaff':'#d8c8a0',sc2=f.ice?'#eaf8ff':'#e8dcc0';
-      ctx.save();ctx.globalAlpha=0.13*fade;ctx.fillStyle=sc1;
-      ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fill();
-      // 沙粒/霜粒：细碎点状，别铺成一块纯色圆盘
-      ctx.globalAlpha=0.58*fade;ctx.fillStyle=sc2;
-      const sn=Math.min(140,Math.max(16,Math.round(f.r/2.4)));
-      for(let i=0;i<sn;i++){
-        const ang=i*2.399+f.t*0.15,rr=f.r*(0.1+0.85*((i*7%13)/13));
-        ctx.fillRect(Math.round(f.x+Math.cos(ang)*rr),Math.round(f.y+Math.sin(ang)*rr),2,1);
+      const sc1=f.ice?'#9fd8f0':'#bf8c3a',sc2=f.ice?'#eaf8ff':'#f2dfae',sc3=f.ice?'#5f9fc0':'#8a6a32';
+      ctx.save();
+      // 底沙：黄褐色铺底，里面再垫一层亮沙，砖面才像被沙盖住
+      ctx.globalAlpha=0.30*fade;ctx.fillStyle=sc1;
+      ctx.beginPath();ctx.arc(f.x,f.y,f.r*0.93,0,Math.PI*2);ctx.fill();
+      ctx.globalAlpha=0.16*fade;ctx.fillStyle=sc2;
+      ctx.beginPath();ctx.arc(f.x,f.y,f.r*0.78,0,Math.PI*2);ctx.fill();
+      // 沙纹：几道短弧慢慢旋，像流沙在转；不用长圆环，免得看着像水波
+      ctx.globalAlpha=0.55*fade;ctx.strokeStyle=sc3;ctx.lineWidth=2;
+      for(let i=0;i<5;i++){
+        const rr=f.r*(0.22+i*0.16),a0=f.t*(f.ice?0.5:1.3)+i*1.3;
+        ctx.beginPath();ctx.arc(f.x,f.y,rr,a0,a0+0.55);ctx.stroke();
+        ctx.beginPath();ctx.arc(f.x,f.y,rr,a0+Math.PI,a0+Math.PI+0.4);ctx.stroke();
       }
-      ctx.globalAlpha=0.5*fade;ctx.strokeStyle=sc2;ctx.lineWidth=1;
-      for(let i=0;i<3;i++){
-        const rr=f.r*(0.3+i*0.25);
-        ctx.beginPath();ctx.arc(f.x,f.y,rr,f.t*1.6+i,f.t*1.6+i+2.2);ctx.stroke();
+      // 沙粒/霜粒：细碎点，一深一浅，密度够才看得出是沙地
+      const sn=Math.min(220,Math.max(30,Math.round(f.r*1.7)));
+      for(let i=0;i<sn;i++){
+        const h1=fr(Math.sin(i*12.9898)*43758.5453),h2=fr(Math.sin(i*39.346)*24634.6345);
+        const ang=i*2.399+f.t*(f.ice?0.1:0.35);
+        const rr=f.r*0.93*Math.sqrt((i+0.5)/sn);
+        ctx.globalAlpha=(0.4+0.45*h1)*fade;
+        ctx.fillStyle=h1>0.5?sc2:sc3;
+        const px=Math.round(f.x+Math.cos(ang)*rr),py=Math.round(f.y+Math.sin(ang)*rr);
+        ctx.fillRect(px,py,h2>0.6?2:1,2);
+      }
+      // 边缘几粒被风吹出去，边界自然散开
+      ctx.globalAlpha=0.35*fade;ctx.fillStyle=sc2;
+      for(let i=0;i<14;i++){
+        const ang=i*2.399+f.t*0.7,rr=f.r*(1.0+0.12*fr(Math.sin(i*7.7)*913.7));
+        ctx.fillRect(Math.round(f.x+Math.cos(ang)*rr),Math.round(f.y+Math.sin(ang)*rr),2,1);
       }
       ctx.restore();
     }else if(f.kind==='calm'){
