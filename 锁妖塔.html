@@ -1481,6 +1481,7 @@ function newRun(){
     rooms:[],areas:[],stairs:null,bossGate:null,curRoom:null,lockedRoom:null,
     wudaoGain:0,jadeGain:0,lingshi:0,
     realm:realm,phase:phase,gongfaInv:[],gongfaLearnedRun:{},mishuInv:[],mishuCd:{},fajue:null,
+    decoSeed:(Math.random()*997)|0,   // 每局换一次：房间布局是固定的，装饰得靠它才不千篇一律
     lizhi:LIZHI_MAX,lizhiActive:false,meditate:null,
     fireBurns:[],calmT:0,mpFails:0
   };
@@ -2123,17 +2124,19 @@ function genFloor(g){
     else if(Math.random()<rt.chest)putChest(r);
     // 商店：摆出待售商品，走近按 E 花灵石购买
     if(sp==='shop'){
-      const goods=SHOP_ITEMS.slice().sort(()=>Math.random()-0.5).slice(0,4);
-      goods.forEach((it,i)=>{
-        const pos={x:r.cx+(i-1.5)*62,y:r.cy+30};
-        g.pickups.push({type:it.type,x:pos.x,y:pos.y,vx:0,vy:0,t:9999,price:it.price,name:it.name});
-      });
+      const list=SHOP_ITEMS.slice().sort(()=>Math.random()-0.5).slice(0,4)
+        .map(it=>({type:it.type,name:it.name,price:it.price}));
       // 商店12%概率额外出售功法卷轴：境界全随机，越高境界标价越贵
       if(Math.random()<0.12&&JINGJIE.length){
         const gfid=rollGongfaId(g);
-        const ji=gongfaJingjie(gfid);
-        g.pickups.push({type:'gongfa',gfid:gfid,x:r.cx,y:r.cy+30,vx:0,vy:0,t:9999,price:40+ji*25,name:'功法卷轴'});
+        list.push({type:'gongfa',gfid:gfid,name:'功法卷轴',price:40+gongfaJingjie(gfid)*25});
       }
+      // 货品排成一行、按件数均分：原来固定步长 62 且卷轴落在正中，会插在两件货中间
+      const step=76, y0=r.cy+40;
+      list.forEach((it,i)=>{
+        const x=r.cx+(i-(list.length-1)/2)*step;
+        g.pickups.push(Object.assign({x:x,y:y0,vx:0,vy:0,t:9999},it));
+      });
     }
     // 诅咒房：额外掉落作为高风险补偿
     if(sp==='curse'){
@@ -3410,8 +3413,7 @@ const ITEM_DEFS={
 };
 const PILL_HEAL=20;
 const QINGXIN_HEAL=10;   // 清心丹回气血（非邪修时）
-const MP_PILL_PCT=0.40;  // 灵力丹：先回四成上限
-const MP_PILL_FLAT=20;   // 再补 20 点保底，境界低时也不至于聊胜于无
+const MP_PILL_PCT=0.30;  // 灵力丹：回三成上限（低境界也够再放一次法诀）
 function addItem(g,type){
   const def=ITEM_DEFS[type];if(!def)return false;
   const it=g.player.items;
@@ -3568,7 +3570,7 @@ function useItem(g){
       g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.1,text:'清心丹 气血+'+QINGXIN_HEAL,color:'#7fe0b0'});
     }
   }else if(it.type==='lingdan'){
-    const gain=Math.round(pl.mpMax*MP_PILL_PCT)+MP_PILL_FLAT;
+    const gain=Math.round(pl.mpMax*MP_PILL_PCT);
     const before=pl.mp;
     pl.mp=Math.min(pl.mpMax,pl.mp+gain);
     g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.1,text:'服灵力丹 灵力+'+(Math.round(pl.mp-before)),color:'#7fc8ff'});
@@ -6067,67 +6069,83 @@ function followCam(g,dt){
 }
 
 
-// ===== 场景小件：宝箱、石灯笼、青松盆景 =====
+// ===== 场景小件：丹匣、博山炉、灵芝盆 =====
 // 一律代码画，不用生图素材：像素网格对得齐、同一套配色，放大后也不会糊。
-// 宝箱：木箱体 + 铜箍 + 铜锁扣，箱盖比箱身宽一圈，顶上一道亮边
+// 像素椭圆：按行取整宽度填充，边缘天然是阶梯，不会被磨圆
+function pixBlob(cx,cy,rx,ry,color){
+  ctx.fillStyle=color;
+  for(let dy=-ry;dy<=ry;dy++){
+    const k=1-(dy*dy)/(ry*ry);
+    const w=Math.round(rx*Math.sqrt(k>0?k:0));
+    if(w>0)ctx.fillRect(cx-w,cy+dy,w*2+1,1);
+  }
+}
+// 丹匣：紫檀匣身、朱漆束腰、云纹金包角，拱盖上压一片鎏金云头，正中玉锁，缝里透丹光
+// 朱漆描金宝匣：红漆匣身、四角鎏金云纹包角、细金箍、正白玉锁，盖顶一颗夜明珠
+// 白玉宝匣：玉身描金，四面鎏金箍，正面刻云雷回纹，盖顶一朵如意云头，云心嵌夜明珠
+// 青玉宝匣：一整块青玉凿成的方匣，描金包边，正面嵌一枚玉璧，盖顶一颗夜明珠
+// 朱漆描金宝匣：红漆匣身、四角金包角、盖沿一道金线、盖面云纹，正中小玉锁，缝里透宝光
 function drawChestArt(c){
   const x=Math.round(c.x),y=Math.round(c.y),t=performance.now()/1000;
   // 投影
-  ctx.fillStyle='rgba(0,0,0,0.35)';
-  ctx.beginPath();ctx.ellipse(x,y+3,15,4.5,0,0,Math.PI*2);ctx.fill();
-  // 箱里透出的金光：呼吸着亮暗，远处也能一眼看见
-  const pulse=0.09+0.07*(0.5+0.5*Math.sin(t*2.1));
-  const gl=ctx.createRadialGradient(x,y-9,2,x,y-9,30);
-  gl.addColorStop(0,'rgba(255,214,120,'+pulse.toFixed(3)+')');
-  gl.addColorStop(1,'rgba(255,214,120,0)');
-  ctx.fillStyle=gl;ctx.beginPath();ctx.arc(x,y-9,30,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,0.34)';
+  ctx.beginPath();ctx.ellipse(x,y+2,14,4.5,0,0,Math.PI*2);ctx.fill();
+  // 盖缝里透出的宝光：呼吸着亮暗，整间屋子就它最亮
+  const pulse=0.13+0.10*(0.5+0.5*Math.sin(t*2.1));
+  const gl=ctx.createRadialGradient(x,y-20,1,x,y-20,27);
+  gl.addColorStop(0,'rgba(255,206,120,'+pulse.toFixed(3)+')');
+  gl.addColorStop(1,'rgba(255,206,120,0)');
+  ctx.fillStyle=gl;ctx.beginPath();ctx.arc(x,y-20,27,0,Math.PI*2);ctx.fill();
 
-  // 箱身：26 宽 16 高，底部两像素做落地阴影
-  const bx=x-13,by=y-13,bw=26,bh=16;
-  ctx.fillStyle='#5e3d22';ctx.fillRect(bx,by,bw,bh);
-  ctx.fillStyle='#402a16';ctx.fillRect(bx,by+bh-2,bw,2);
-  ctx.fillStyle='#7d5531';ctx.fillRect(bx,by,bw,1);
-  for(let i=0;i<4;i++){
-    const wx=bx+4+i*6;
-    ctx.fillStyle=i%2?'#4b301a':'#6d4828';
-    ctx.fillRect(wx,by+1,2,bh-3);
-  }
-  // 身下横箍
-  ctx.fillStyle='#b8904a';ctx.fillRect(bx,by+2,bw,2);
-  ctx.fillStyle='#dcb86c';ctx.fillRect(bx,by+2,bw,1);
-  ctx.fillStyle='#b8904a';ctx.fillRect(bx,by+bh-5,bw,2);
-  ctx.fillStyle='#8a6630';ctx.fillRect(bx,by+bh-3,bw,1);
+  // 四只矮足
+  ctx.fillStyle='#7a5c26';ctx.fillRect(x-11,y-5,3,5);ctx.fillRect(x+8,y-5,3,5);
+  ctx.fillStyle='#c9a355';ctx.fillRect(x-11,y-5,1,5);ctx.fillRect(x+8,y-5,1,5);
 
-  // 箱盖：比箱身各宽两像素，盖沿压一道暗缝
-  const lx=x-15,ly=y-22,lw=30,lh=9;
-  ctx.fillStyle='#6d4828';ctx.fillRect(lx,ly+2,lw,lh-2);
-  ctx.fillStyle='#8d6238';ctx.fillRect(lx+1,ly+1,lw-2,2);
-  ctx.fillStyle='#ab7c4a';ctx.fillRect(lx+5,ly,lw-10,1);
-  ctx.fillStyle='#33210f';ctx.fillRect(lx,ly+lh,lw,1);
-  ctx.fillStyle='#4b301a';ctx.fillRect(lx,ly+lh-1,lw,1);
-  // 盖上的木纹
-  for(let i=0;i<5;i++){
-    ctx.fillStyle=i%2?'#5e3d22':'#7d5531';
-    ctx.fillRect(lx+3+i*5,ly+2,1,lh-3);
-  }
+  // 匣身：左右两侧压暗、正面提亮，做出方盒子的体积
+  const bx=x-13,by=y-19,bw=27,bh=14;
+  ctx.fillStyle='#7d241a';ctx.fillRect(bx,by,5,bh);ctx.fillRect(bx+bw-5,by,5,bh);
+  ctx.fillStyle='#a5301f';ctx.fillRect(bx+5,by,bw-10,bh);
+  ctx.fillStyle='#c94b34';ctx.fillRect(bx+5,by,bw-10,2);
+  ctx.fillStyle='#6b1d13';ctx.fillRect(bx,by+bh-2,bw,2);
+  // 侧面与正面的转折线：一条暗、一条亮，转折才立得住
+  ctx.fillStyle='#5e1710';ctx.fillRect(bx+4,by,1,bh);ctx.fillRect(bx+bw-5,by,1,bh);
+  ctx.fillStyle='#c25640';ctx.fillRect(bx+5,by,1,bh);ctx.fillRect(bx+bw-6,by,1,bh);
 
-  // 铜箍：左右竖箍贯穿盖与身，转角处包铜
-  const band=(bx0)=>{
-    ctx.fillStyle='#c8a055';ctx.fillRect(bx0,ly+1,3,lh+bh-2);
-    ctx.fillStyle='#e8c878';ctx.fillRect(bx0,ly+1,1,lh+bh-2);
-    ctx.fillStyle='#8a6a30';ctx.fillRect(bx0+2,ly+1,1,lh+bh-2);
+  // 正中小玉锁：金框、白玉面、一道锁孔
+  ctx.fillStyle='#c9a355';ctx.fillRect(x-4,y-16,9,8);
+  ctx.fillStyle='#e6c878';ctx.fillRect(x-4,y-16,9,1);
+  ctx.fillStyle='#8a6a2e';ctx.fillRect(x-4,y-9,9,1);
+  ctx.fillStyle='#d8e6dc';ctx.fillRect(x-3,y-15,7,6);
+  ctx.fillStyle='#adc2b4';ctx.fillRect(x-3,y-10,7,1);
+  ctx.fillStyle='#6f8274';ctx.fillRect(x-1,y-13,2,3);
+
+  // 匣盖：比匣身各宽一像素；顶面最亮、前立面稍暗，两端挑出小翘角
+  const lx=x-14,ly=by-7,lw=29;
+  ctx.fillStyle='#c94b34';ctx.fillRect(lx,ly,lw,4);          // 顶面
+  ctx.fillStyle='#e2684c';ctx.fillRect(lx+2,ly,lw-4,1);     // 顶面高光
+  ctx.fillStyle='#b83a26';ctx.fillRect(lx,ly+4,lw,3);        // 前立面
+  ctx.fillStyle='#6b1d13';ctx.fillRect(lx,ly+7,lw,1);
+  ctx.fillStyle='#c9a355';ctx.fillRect(lx,ly+8,lw,1);
+  // 两端小翘角
+  ctx.fillStyle='#b83a26';ctx.fillRect(lx-1,ly,2,3);ctx.fillRect(lx+lw-1,ly,2,3);
+  ctx.fillStyle='#e2684c';ctx.fillRect(lx-1,ly,2,1);ctx.fillRect(lx+lw-1,ly,2,1);
+
+  // 四角金包角：只包四个角，不做满边，看着才像漆器包铜
+  const brace=(cx0,top)=>{
+    ctx.fillStyle='#c9a355';ctx.fillRect(cx0,top,3,3);ctx.fillRect(cx0,top,3,1);
+    ctx.fillStyle='#e6c878';ctx.fillRect(cx0,top,3,1);
   };
-  band(x-11);band(x+8);
+  brace(bx,by);brace(bx+bw-3,by);
+  brace(lx,ly+1);brace(lx+lw-3,ly+1);
 
-  // 锁扣：一块竖长的铜牌骑在盖缝上，中间一个锁孔
-  ctx.fillStyle='#e8c060';ctx.fillRect(x-4,y-15,8,11);
-  ctx.fillStyle='#ffd76a';ctx.fillRect(x-4,y-15,8,1);
-  ctx.fillStyle='#a87c2a';ctx.fillRect(x-4,y-5,8,1);
-  ctx.fillStyle='#5a3410';ctx.fillRect(x-1,y-12,2,4);
-  ctx.fillRect(x-1,y-7,2,1);
-  ctx.fillStyle='rgba(255,255,255,0.6)';ctx.fillRect(x-3,y-14,1,1);
+  // 盖面金饰：如意头，中一片、两边各勾一撇
+  ctx.fillStyle='#e0bb6a';
+  ctx.fillRect(x-2,ly+1,5,2);
+  ctx.fillRect(x-5,ly+2,3,1);ctx.fillRect(x+3,ly+2,3,1);
+  // 盖缝一线宝光
+  ctx.fillStyle='rgba(255,232,164,'+(0.42+0.38*Math.sin(t*2.1)).toFixed(2)+')';
+  ctx.fillRect(lx+1,ly+8,lw-2,1);
 }
-// 丹房中央法阵：一圈金线、八个缓慢转动的符点，正中留给宝箱
 function drawTreasureCircle(r){
   const cx=r.cx,cy=r.cy,R=46;
   const t=performance.now()/1000;
@@ -6148,77 +6166,226 @@ function drawTreasureCircle(r){
   }
   ctx.restore();
 }
-// 石灯笼：石座、灯柱、灯室、飞檐、顶珠；灯室透暖光
-function drawLanternArt(cx,by){
-  const x=Math.round(cx),y=Math.round(by);
+// 博山炉：三足铜炉，盖作仙山，山顶吐青烟，炉口透丹火
+// 博山炉：三足铜炉，盖作仙山，山顶吐青烟，炉口透丹火
+// 博山炉：三足铜炉，盖作仙山，山顶吐青烟，炉口透丹火
+// 博山炉：三足铜炉，盖作仙山，山顶吐青烟，炉口透丹火
+function drawCenserArt(cx,by){
+  const x=Math.round(cx),y=Math.round(by),t=performance.now()/1000;
+  // 投影
   ctx.fillStyle='rgba(0,0,0,0.30)';
-  ctx.beginPath();ctx.ellipse(x,y+1,10,3.5,0,0,Math.PI*2);ctx.fill();
-  // 石座
-  ctx.fillStyle='#4e4c48';ctx.fillRect(x-8,y-5,16,5);
-  ctx.fillStyle='#605d56';ctx.fillRect(x-8,y-5,16,1);
-  ctx.fillStyle='#3a3834';ctx.fillRect(x-6,y-3,12,1);
-  // 灯柱
-  ctx.fillStyle='#55524c';ctx.fillRect(x-3,y-15,6,10);
-  ctx.fillStyle='#6a6660';ctx.fillRect(x-3,y-15,1,10);
-  ctx.fillStyle='#3c3a36';ctx.fillRect(x+2,y-15,1,10);
-  // 灯室外框
-  ctx.fillStyle='#4a4742';ctx.fillRect(x-7,y-25,14,10);
-  ctx.fillStyle='#6a6660';ctx.fillRect(x-7,y-25,14,1);
-  // 灯室暖光
-  const flick=0.78+0.22*Math.sin(performance.now()/260+x);
-  ctx.fillStyle='rgba(255,196,110,'+(0.85*flick).toFixed(2)+')';
-  ctx.fillRect(x-5,y-23,10,7);
-  ctx.fillStyle='rgba(255,240,190,'+(0.75*flick).toFixed(2)+')';
-  ctx.fillRect(x-3,y-22,6,4);
-  // 窗棂
-  ctx.fillStyle='#4a3020';
-  ctx.fillRect(x-1,y-23,1,7);
-  ctx.fillRect(x-5,y-19,10,1);
-  // 飞檐
-  ctx.fillStyle='#3a3834';ctx.fillRect(x-10,y-28,20,3);
-  ctx.fillStyle='#55524c';ctx.fillRect(x-10,y-29,20,1);
-  ctx.fillStyle='#2e2c28';ctx.fillRect(x-10,y-26,2,1);ctx.fillRect(x+8,y-26,2,1);
-  // 顶珠
-  ctx.fillStyle='#6a6660';ctx.fillRect(x-2,y-32,4,3);
-  ctx.fillStyle='#8a867e';ctx.fillRect(x-1,y-33,2,1);
+  ctx.beginPath();ctx.ellipse(x,y+1,11,3.5,0,0,Math.PI*2);ctx.fill();
+  // 青烟：三缕，越高越淡越大，随风轻摆
+  for(let i=0;i<3;i++){
+    const ph=(t*0.5+i*0.34)%1;
+    const sy=y-32-ph*10,sx=x+Math.sin((t+i*1.7)*1.3)*2.2*(0.35+ph);
+    ctx.fillStyle='rgba(206,224,216,'+(0.34*(1-ph)).toFixed(3)+')';
+    ctx.beginPath();ctx.arc(sx,sy,1+ph*1.6,0,Math.PI*2);ctx.fill();
+  }
+  // 三足：细而长，脚底外撇
+  ctx.fillStyle='#2a4136';ctx.fillRect(x-7,y-9,2,9);ctx.fillRect(x+6,y-9,2,9);
+  ctx.fillStyle='#476d57';ctx.fillRect(x-7,y-9,1,9);ctx.fillRect(x+6,y-9,1,9);
+  ctx.fillStyle='#1d2e26';ctx.fillRect(x-8,y,4,2);ctx.fillRect(x+4,y,4,2);
+  // 双耳
+  ctx.fillStyle='#33503f';ctx.fillRect(x-12,y-20,2,5);ctx.fillRect(x+11,y-20,2,5);
+  ctx.fillStyle='#5b8069';ctx.fillRect(x-12,y-20,1,5);ctx.fillRect(x+11,y-20,1,5);
+  // 炉腹：圆肚，左侧受光，下半截沉下去
+  pixBlob(x,y-15,10,7,'#38584a');
+  pixBlob(x,y-16,8,5,'#456a55');
+  ctx.fillStyle='#5f8a6e';ctx.fillRect(x-7,y-19,5,1);
+  ctx.fillStyle='#22382e';ctx.fillRect(x-9,y-9,19,2);
+  // 炉口透出的丹火
+  ctx.fillStyle='rgba(255,166,84,'+(0.34+0.16*Math.sin(t*3)).toFixed(2)+')';
+  ctx.fillRect(x-7,y-22,15,1);
+  // 博山盖：三层方阶逐层收窄，像一座缩小的仙山
+  ctx.fillStyle='#3f5f4c';ctx.fillRect(x-8,y-25,17,3);
+  ctx.fillStyle='#6f9a7e';ctx.fillRect(x-8,y-25,17,1);
+  ctx.fillStyle='#4d7359';ctx.fillRect(x-5,y-28,11,3);
+  ctx.fillStyle='#7ba48c';ctx.fillRect(x-5,y-28,11,1);
+  ctx.fillStyle='#5c8a68';ctx.fillRect(x-1,y-31,3,3);
+  ctx.fillStyle='#8fb89c';ctx.fillRect(x-1,y-31,3,1);
+  // 山顶吐烟的小孔
+  ctx.fillStyle='#1d2e26';ctx.fillRect(x-1,y-31,2,1);
 }
-// 青松盆景：陶盆 + 微弯主干 + 三簇松针，每簇都压在干上，不悬空
-function drawPineArt(cx,by){
-  const x=Math.round(cx),y=Math.round(by);
+// 灵芝盆：青瓷圆盆里两朵灵芝一高一低，盆边几株灵草，周浮几点灵光
+function drawLingzhiArt(cx,by){
+  const x=Math.round(cx),y=Math.round(by),t=performance.now()/1000;
   ctx.fillStyle='rgba(0,0,0,0.28)';
-  ctx.beginPath();ctx.ellipse(x,y+1,13,4,0,0,Math.PI*2);ctx.fill();
-  // 陶盆：口沿略宽，盆身略收，底部一道暗边
-  ctx.fillStyle='#7a4a32';ctx.fillRect(x-10,y-10,20,10);
-  ctx.fillStyle='#6a3f2a';ctx.fillRect(x-8,y-2,16,2);
-  ctx.fillStyle='#9a6242';ctx.fillRect(x-12,y-12,24,3);
-  ctx.fillStyle='#b47a52';ctx.fillRect(x-12,y-12,24,1);
-  ctx.fillStyle='#4a2a1c';ctx.fillRect(x-10,y-9,20,1);
+  ctx.beginPath();ctx.ellipse(x,y+1,12,4,0,0,Math.PI*2);ctx.fill();
+
+  // 青瓷盆：圆肚、口沿与肚同宽，底下小圈足
+  pixBlob(x,y-4,10,5,'#8aa79f');
+  ctx.fillStyle='rgba(28,46,42,0.24)';ctx.fillRect(x+4,y-8,5,8);
+  ctx.fillStyle='#a8c4bb';ctx.fillRect(x-9,y-9,19,2);
+  ctx.fillStyle='#cbe0d8';ctx.fillRect(x-9,y-9,19,1);
+  ctx.fillStyle='#5d726b';ctx.fillRect(x-8,y,17,2);
+  ctx.fillStyle='#43524d';ctx.fillRect(x-5,y+1,11,2);
   // 盆里土
-  ctx.fillStyle='#33241a';ctx.fillRect(x-9,y-13,18,2);
+  ctx.fillStyle='#2b2018';ctx.fillRect(x-8,y-9,17,1);
 
-  // 主干：微微右倾，顶端分两叉
-  ctx.fillStyle='#5a4232';
-  ctx.fillRect(x-1,y-26,3,14);
-  ctx.fillRect(x-3,y-30,3,5);
-  ctx.fillRect(x+2,y-32,3,7);
-  ctx.fillStyle='#755844';
-  ctx.fillRect(x-1,y-26,1,14);
-  ctx.fillStyle='#3e2c20';
-  ctx.fillRect(x-1,y-13,3,2);
-
-  // 松针：一簇三笔，底暗、面亮、尖上一点高光
-  const tuft=(tx,ty,w,h)=>{
-    ctx.fillStyle='#2c5230';ctx.fillRect(tx,ty+1,w,h);
-    ctx.fillRect(tx+2,ty-1,w-4,1);
-    ctx.fillStyle='#3d7842';ctx.fillRect(tx+1,ty+1,w-2,1);
-    ctx.fillStyle='#5aa85c';ctx.fillRect(tx+3,ty-1,3,1);
-    ctx.fillStyle='#1f3d24';ctx.fillRect(tx,ty+h,w,1);
+  // 灵草：细叶斜着往上，越往上越亮
+  const leaf=(bx0,by0,n,dx)=>{
+    for(let i=0;i<n;i++){
+      ctx.fillStyle=i>n*0.55?'#6cbb6c':'#3d7842';
+      ctx.fillRect(bx0+Math.round(i*dx),by0-i,1,1);
+    }
   };
-  tuft(x-12,y-29,11,4);    // 左簇
-  tuft(x+2,y-33,11,4);     // 右簇
-  tuft(x-6,y-38,12,4);     // 顶簇
-  // 顶簇与右簇之间补一笔，免得看着断开
-  ctx.fillStyle='#2c5230';ctx.fillRect(x-1,y-34,4,2);
+  leaf(x-7,y-9,7,-0.4);leaf(x+7,y-9,6,0.4);
+
+  // 灵芝：米色柄 + 暗朱伞盖 + 米白边缘
+  const stem=(sx0,sy0,sy1)=>{
+    ctx.fillStyle='#f0e6cc';ctx.fillRect(sx0,sy0,3,sy1-sy0);
+    ctx.fillStyle='#c9b894';ctx.fillRect(sx0+2,sy0,1,sy1-sy0);
+    ctx.fillStyle='#8d7f63';ctx.fillRect(sx0,sy1-1,3,1);
+  };
+  const cap=(cx0,cy0,rx,ry)=>{
+    pixBlob(cx0,cy0,rx,ry,'#e8dcc0');
+    pixBlob(cx0,cy0,rx-1,ry-1,'#a83a2a');
+    ctx.fillStyle='#c85a44';
+    ctx.fillRect(cx0-Math.round(rx*0.5),cy0-ry+1,Math.round(rx*1.0),1);
+    ctx.fillStyle='#6d2218';
+    ctx.fillRect(cx0-Math.round(rx*0.55),cy0+ry-1,Math.round(rx*1.1),1);
+    ctx.fillStyle='#e8c070';
+    ctx.fillRect(cx0-1,cy0-1,2,1);
+  };
+  stem(x+3,y-15,y-9);cap(x+6,y-17,7,3);        // 右，矮而宽
+  stem(x-5,y-20,y-9);cap(x-4,y-22,7,3);        // 左，最高
+
+  // 浮在灵芝上的几点灵光
+  for(let i=0;i<3;i++){
+    const ph=(t*0.75+i*0.37)%1;
+    ctx.fillStyle='rgba(255,232,160,'+(0.55*(1-ph)).toFixed(2)+')';
+    ctx.fillRect(x-9+Math.round(Math.sin(t*0.9+i)*2)+i*8,y-18-Math.round(ph*9),1,1);
+  }
+}
+
+// 云游货栈的老板：斗笠压眉、长袍垂地、左手拢袖、右手扶杆，身旁立一杆货幌
+// 站在摊子后头（比摆着的货高一行），玩家一进门先看见人和幌，再看价签
+// 云游货栈的老板：斗笠压眉、长袍垂地、左手拢袖、右手扶杆，身旁一杆货幌
+// 画法：先用深色描一圈外轮廓，再往轮廓里填色，这样站在浅色石板上也不会糊成一块
+// 云游货栈的老板：斗笠压眉、长袍垂地、左手拢在袖里、右手扶杆，身旁一杆货幌
+// 画法：先用深色描一圈外轮廓，再往轮廓里填色，这样站在浅色石板上也不会糊成一块
+function drawMerchantArt(cx, by){
+  const t=performance.now()/1000;
+  const x=Math.round(cx), y=Math.round(by)+Math.round(Math.sin(t*1.5)*0.8);
+
+  // 投影
+  ctx.fillStyle='rgba(0,0,0,0.30)';
+  ctx.beginPath();ctx.ellipse(x,y+1,13,4,0,0,Math.PI*2);ctx.fill();
+
+  // ===== 货幌：竹杆、横梁、布幌、幌心一枚铜钱 =====
+  const pole=x+18, ptop=y-42;
+  ctx.fillStyle='#4a351d';ctx.fillRect(pole,ptop,3,y+2-ptop);
+  ctx.fillStyle='#8d6b3d';ctx.fillRect(pole,ptop,1,y+2-ptop);
+  ctx.fillStyle='#5a4023';ctx.fillRect(pole-1,ptop,17,2);        // 横梁
+  ctx.fillStyle='#8d6b3d';ctx.fillRect(pole-1,ptop,17,1);
+  // 布幌：自上而下逐行摆开，越往下摆得越多，像被风撩着
+  const cx0=pole+3, cw=12, crows=22;
+  const cOff=i=>Math.round(Math.sin(t*1.7-i*0.16)*1.5*(i/crows));
+  for(let i=0;i<crows;i++){
+    const off=cOff(i), band=(i<2||i>crows-3);
+    ctx.fillStyle=band?'#8d3a26':'#d9c390';
+    ctx.fillRect(cx0+off,ptop+2+i,cw,1);
+    if(!band){
+      ctx.fillStyle='#f0e0b6';ctx.fillRect(cx0+off,ptop+2+i,1,1);
+      ctx.fillStyle='#a88a52';ctx.fillRect(cx0+off+cw-1,ptop+2+i,1,1);
+    }
+  }
+  // 幌心铜钱：外圆内方，一眼就知道是做生意的
+  const cr=10, mx=cx0+6+cOff(cr), my=ptop+2+cr;
+  pixBlob(mx,my,3,3,'#6a3a22');
+  ctx.fillStyle='#d9c390';ctx.fillRect(mx-1,my-1,2,2);
+
+  ctx.fillStyle='rgba(0,0,0,0.26)';
+  ctx.beginPath();ctx.ellipse(pole+1,y+2,6,2.5,0,0,Math.PI*2);ctx.fill();
+
+  // ===== 长袍：上窄下宽的梯形，奇数宽保证左右对称 =====
+  const robeW=i=>19+2*Math.round(4*Math.pow(1-i/24,1.3));
+  // 轮廓
+  ctx.fillStyle='#12191c';
+  for(let i=0;i<25;i++){
+    const w=robeW(i)+2;
+    ctx.fillRect(x-((w-1)>>1),y-1-i,w,1);
+  }
+  // 袍身
+  for(let i=0;i<25;i++){
+    const w=robeW(i), x0=x-((w-1)>>1);
+    ctx.fillStyle='#35545e';ctx.fillRect(x0,y-1-i,w,1);
+    ctx.fillStyle='#4d7681';ctx.fillRect(x0,y-1-i,3,1);        // 左侧受光
+    ctx.fillStyle='#1f363c';ctx.fillRect(x0+w-2,y-1-i,2,1);    // 右侧压暗
+  }
+  // 下摆一道暗边
+  ctx.fillStyle='#16262b';ctx.fillRect(x-14,y-1,29,1);
+  // 拢在袖里的左臂：只在袍面上压一道斜褶，不另起一块
+  ctx.fillStyle='#2b4852';
+  for(let i=0;i<9;i++)ctx.fillRect(x-9+Math.round(i*0.3),y-11+i,5,1);
+  ctx.fillStyle='#4d7681';
+  for(let i=0;i<9;i++)ctx.fillRect(x-9+Math.round(i*0.3),y-11+i,1,1);
+  // 右袖与身的分界：一道暗线一道亮线，袍子才有前后
+  ctx.fillStyle='#22383f';ctx.fillRect(x+7,y-24,1,9);
+  ctx.fillStyle='#527e88';ctx.fillRect(x+8,y-24,1,9);
+
+  // 交领：两笔斜线在胸口交汇
+  ctx.fillStyle='#cfc09a';
+  for(let i=0;i<5;i++){
+    const dx=Math.round(i*0.55);
+    ctx.fillRect(x-4+dx,y-24+i,1,1);
+    ctx.fillRect(x+4-dx,y-24+i,1,1);
+  }
+  // 腰带与玉扣
+  ctx.fillStyle='#7d4f26';ctx.fillRect(x-10,y-16,21,3);
+  ctx.fillStyle='#a16b34';ctx.fillRect(x-10,y-16,21,1);
+  ctx.fillStyle='#5c3a1a';ctx.fillRect(x-10,y-14,21,1);
+  ctx.fillStyle='#cbb98a';ctx.fillRect(x-2,y-16,5,3);
+  ctx.fillStyle='#efe6c4';ctx.fillRect(x-2,y-16,5,1);
+
+  // 右臂：从肩头斜着伸出去扶杆；两行一叠，袖子才有厚度，不是一根线
+  for(let i=0;i<4;i++){
+    const ax=x+9+Math.round(i*2.6), ay=y-23+i*2;
+    ctx.fillStyle='#12191c';ctx.fillRect(ax,ay-1,6,5);
+    ctx.fillStyle='#2a4750';ctx.fillRect(ax+1,ay-1,4,4);
+    ctx.fillStyle='#3d646f';ctx.fillRect(ax+1,ay-1,4,1);
+  }
+  // 手：扣在杆上，五指朝下
+  ctx.fillStyle='#0f1416';ctx.fillRect(x+15,y-18,7,4);
+  ctx.fillStyle='#dcae86';ctx.fillRect(x+16,y-18,4,3);
+  ctx.fillStyle='#b98a63';ctx.fillRect(x+19,y-18,1,3);
+  ctx.fillStyle='#b98a63';ctx.fillRect(x+16,y-16,4,1);
+
+  // ===== 头脸 =====
+  ctx.fillStyle='#12191c';ctx.fillRect(x-5,y-34,11,9);
+  ctx.fillStyle='#dcae86';ctx.fillRect(x-4,y-33,9,8);
+  ctx.fillStyle='#c08d68';ctx.fillRect(x+2,y-33,2,8);           // 右脸侧面压暗
+  ctx.fillStyle='#b0835f';ctx.fillRect(x-4,y-26,9,1);           // 下颌
+  ctx.fillStyle='#33251c';ctx.fillRect(x-2,y-30,1,2);ctx.fillRect(x+1,y-30,1,2);
+  ctx.fillStyle='#b0835f';ctx.fillRect(x,y-28,1,1);             // 鼻
+  // 八字胡 + 垂到胸前的长髯
+  ctx.fillStyle='#efeade';
+  ctx.fillRect(x-3,y-27,2,1);ctx.fillRect(x+1,y-27,2,1);
+  ctx.fillRect(x-2,y-26,5,5);
+  ctx.fillRect(x-1,y-21,3,3);
+  ctx.fillStyle='#d3ccbc';
+  ctx.fillRect(x+1,y-26,1,5);ctx.fillRect(x,y-21,1,3);
+
+  // ===== 斗笠：竹笠压低到眉，五层收窄，尖端一个小顶 =====
+  const brim=(w,rowY,c)=>{
+    const x0=x-((w-1)>>1);
+    ctx.fillStyle=c;ctx.fillRect(x0,rowY,w,1);
+  };
+  ctx.fillStyle='#12191c';ctx.fillRect(x-14,y-35,29,2);
+  brim(27,y-35,'#b8914e');
+  brim(27,y-36,'#d8b471');
+  brim(21,y-37,'#b8914e');
+  brim(15,y-38,'#d8b471');
+  brim(9,y-39,'#b8914e');
+  brim(5,y-40,'#d8b471');
+  brim(2,y-41,'#c9a15a');
+  // 檐底阴影与竹编暗纹
+  ctx.fillStyle='#6d4d24';ctx.fillRect(x-13,y-34,27,1);
+  ctx.fillStyle='#9c7a3c';
+  for(let i=-12;i<=12;i+=4)ctx.fillRect(x+i,y-36,1,1);
+  // 笠带：从檐下垂到下巴两侧
+  ctx.fillStyle='#6d4d24';ctx.fillRect(x-5,y-33,1,5);ctx.fillRect(x+4,y-33,1,5);
 }
 
 function renderRun(g){
@@ -6250,25 +6417,32 @@ function renderRun(g){
   ctx.drawImage(vignetteImg(),g.camX,g.camY,VW,VH);
   for(const r of g.rooms){
     if(!inView(r.x,r.y,r.w,r.h))continue;
-    // 用格子坐标算装饰种子：世界坐标都是 1720、2288 这种大数，取模几乎恒等于 0，
-    // 结果每间房都会摆同一个灯笼、盆栽永远不出现
-    const seed=Math.abs(r.gx*7+r.gy*13)+(r.theme||0)*3;
+    // 装饰种子 = 格子坐标 + 本局随机数：坐标是定死的布局，只靠坐标会变成
+    // “这间房永远有炉、那间永远空”，加上 decoSeed 才会每局不同
+    const seed=Math.abs(r.gx*7+r.gy*13)+(r.theme||0)*3+(g.decoSeed||0);
+    const rtid=r.roomType?r.roomType.id:'';
     // 丹房宝库：正中一片法阵，把视线直接引到宝箱上
-    if(r.roomType&&r.roomType.id==='treasure')drawTreasureCircle(r);
+    if(rtid==='treasure')drawTreasureCircle(r);
+    // 货栈：老板站摊子后头；这间房不再摆炉盆，免得跟人和货抢地方
+    if(rtid==='shop'){
+      drawMerchantArt(r.cx,r.cy-8);
+      continue;
+    }
     if(seed%3===0){
-      const lx=r.x+40,ly=r.y+56;
+      // 博山炉是落地物件，靠左墙摆在墙角；炉口那点丹火顺手照亮周围一圈
+      const lx=r.x+42,ly=r.y+(r.h||CELL_H-WALL*2)-26;
       ctx.save();
       ctx.globalCompositeOperation='lighter';
-      ctx.globalAlpha=0.45;
+      ctx.globalAlpha=0.40;
       const gl=fireGlow(),gs=140;
-      ctx.drawImage(gl,lx-gs/2,ly-20-gs/2,gs,gs);
+      ctx.drawImage(gl,lx-gs/2,ly-16-gs/2,gs,gs);
       ctx.restore();
-      drawLanternArt(lx,ly);
+      drawCenserArt(lx,ly);
     }
     if(seed%4===1){
-      // 多格房按包围盒摆会掉到屏幕外或缺口里，改挂最后一格的右下角
+      // 多格房按包围盒摆会掉到屏幕外或缺口里，改放最后一格的右下角
       const lc=(r.cells&&r.cells.length)?r.cells[r.cells.length-1]:{x:r.gx,y:r.gy};
-      drawPineArt(lc.x*CELL_W+CELL_W-WALL-46,lc.y*CELL_H+CELL_H-WALL-12);
+      drawLingzhiArt(lc.x*CELL_W+CELL_W-WALL-40,lc.y*CELL_H+CELL_H-WALL-12);
     }
   }
 
