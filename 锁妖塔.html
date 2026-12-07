@@ -408,7 +408,8 @@ function addExplosion(g,x,y,r,color,opt){
   const f={type:'boom',x:x,y:y,r:R,dur:dur,t:dur,pal:pal,glow:glow,smoke:smoke,bits:bits,sparks:sparks,seed:h};
   g.fx.push(f);
   if(!opt.noScorch&&R>=26)addScorch(g,x,y,R*0.58);
-  // 爆风掀翻附近的东西：罐子炸碎、蛛网与妖火被吹掉、邻近的火药桶引信被点着
+  // 爆风把人掀开、掀翻附近的东西：罐子炸碎、蛛网与妖火被吹掉、邻近的火药桶引信被点着
+  if(!opt.noKnock)blastKnock(g,x,y,R);
   if(!opt.noBlast&&R>=40)blastObstacles(g,x,y,R);
   // 屏幕震动：半径越大晃得越明显，取最强的那个
   const amp=clamp(R/15,1.2,6.5);
@@ -1604,6 +1605,43 @@ function explodeBarrel(g,o){
   }
   if(dist(g.player,{x:cx,y:cy})<62)damagePlayer(g,18);
   alertRoom(g,cx,cy,150,0.2);   // 爆炸声会惊动附近的怪
+}
+
+// 爆风的推力：把人和妖往外掀开，越靠近爆心掀得越远。
+// 被掀开的这段时间里，玩家方向键只剩两成力气、妖物整段不能自主行动，
+// 所以"被炸飞"是真的会失去控制，而不是挪一下继续打。
+function blastKnock(g,x,y,R){
+  if(!g||!g.player)return;
+  const p=g.player;
+  // 玩家：冲量约 60 像素，够把人从火里推出来，又不至于被甩到房间另一头
+  const pd=dist({x:x,y:y},p);
+  if(pd<R*1.05+p.r&&!(p.noKnockT>0)){
+    // 衰减压得比较平：站在爆炸边缘也要被推出三十来像素，不然"被炸飞"没感觉
+    const k=clamp(1-pd/(R*1.4),0.35,1);
+    const a=pd<2?Math.random()*6.2832:Math.atan2(p.y-y,p.x-x);
+    // 半秒内的第二发爆炸只给半力、不延长失控时间：否则站进连爆里会被一直定在原地
+    const fresh=(p.knockCd||0)<=0;
+    const v=(320*k+130)*0.9*(fresh?1:0.5);
+    // 只在更猛的那一下才覆盖，连环爆炸不会把冲量叠成火箭
+    if(v>Math.hypot(p.kx||0,p.ky||0)){
+      p.kx=Math.cos(a)*v;p.ky=Math.sin(a)*v;
+      p.knockT=fresh?0.30:Math.max(p.knockT,0.16);
+      p.knockCd=0.55;
+    }
+  }
+  // 妖物：比人更容易被掀，体型越大越沉（妖王只晃一晃）
+  for(const e of g.enemies){
+    if(e.dead)continue;
+    const d=dist({x:x,y:y},e);
+    if(d>R+e.r)continue;
+    const k=clamp(1-d/(R*1.35),0.35,1);
+    const sizeK=clamp(19/Math.max(8,e.r),0.30,1.25)*(e.boss?0.42:1);
+    const v=(340*k+120)*sizeK;
+    const a=d<2?Math.random()*6.2832:Math.atan2(e.y-y,e.x-x);
+    if(v>Math.hypot(e.kx||0,e.ky||0)){
+      e.kx=Math.cos(a)*v;e.ky=Math.sin(a)*v;e.knockT=0.26;
+    }
+  }
 }
 
 // 打碎障碍：掉落、爆炸、献祭反馈都在这里
@@ -3942,6 +3980,26 @@ function updateRun(g,dt){
   if(g.mishuCd)for(const mk in g.mishuCd){if(g.mishuCd[mk]>0)g.mishuCd[mk]-=dt}
   // 障碍受击闪光计时
   for(const r of g.rooms)for(const o of (r.obstacles||[]))if(o.flash>0)o.flash-=dt;
+  // 被爆炸震飞：先顺着冲量滑出去，滑行期间人几乎使不上劲（输入只剩两成）
+  if((p.knockCd||0)>0)p.knockCd-=dt;
+  if(p.knockT>0){
+    p.knockT-=dt;
+    if(p.dashT>0)p.dashT=0;              // 冲刺会被震断，不能靠瞬身硬穿爆炸
+    const decay=Math.exp(-6.2*dt);
+    // 被炸飞只在本房间里滑：撞到墙、门洞都停住，不会一路被推出房间
+    const rmN=g.curRoom;
+    if(rmN){
+      const pad=8+p.r*0.7;
+      movePlayerClamped(g,
+        clamp(p.x+p.kx*dt,rmN.x+pad,rmN.x+rmN.w-pad),
+        clamp(p.y+p.ky*dt,rmN.y+pad,rmN.y+rmN.h-pad));
+    }else{
+      movePlayerClamped(g,p.x+p.kx*dt,p.y+p.ky*dt);
+    }
+    p.kx*=decay;p.ky*=decay;
+    p.moving=true;p.animT=(p.animT||0)+dt;
+    if(p.knockT<=0){p.knockT=0;p.kx=0;p.ky=0}
+  }
   if(p.dashT>0){
     p.dashT-=dt;
     movePlayerClamped(g,p.x+p.dashDx*380*dt,p.y+p.dashDy*380*dt);
@@ -3973,7 +4031,8 @@ function updateRun(g,dt){
       // 水无常形：连续移动 2 秒后再快一截
       let extra=0;
       if(hasM(p,'shuiwuchangxing')&&(p.moveT||0)>2)extra+=0.12*mishuK(g);
-      const spd=p.spd*pSpdMul(g)*(g.onWeb?0.55:1)*(1+extra)*((p.spdBuffT||0)>0?1+(p.spdBuffMul||0):1);
+      // 被震飞的这零点几秒里脚底发飘，方向键只剩两成力气
+      const spd=p.spd*pSpdMul(g)*(g.onWeb?0.55:1)*(1+extra)*((p.spdBuffT||0)>0?1+(p.spdBuffMul||0):1)*(p.knockT>0?0.2:1);
       const px0=p.x,py0=p.y;
       movePlayerClamped(g,p.x+dx/l*spd*dt,p.y+dy/l*spd*dt);
       p.moving=true;p.animT=(p.animT||0)+dt;
@@ -4126,6 +4185,17 @@ function updateRun(g,dt){
       e.hp-=e.burnD*dt;
       if(Math.random()<0.3)g.fx.push({type:'text',x:e.x,y:e.y-10,t:0.5,text:'-'+Math.round(e.burnD*dt*10),color:'#ff7a4a'});
       if(e.hp<=0&&!e.dead){e.dead=true;g.kills++;killEnemy(g,e);continue}
+    }
+    // 被爆炸震飞：顺着冲量滑出去，滑行期间整段不能自己走、不能出手。
+    // 放在持续伤害与状态计时之后，免得被打飞的那零点几秒里中毒、灼烧都停了。
+    if(e.knockT>0){
+      e.knockT-=dt;
+      const decay=Math.exp(-7.0*dt);
+      moveEnemyRect(g,e,e.x+e.kx*dt,e.y+e.ky*dt);
+      e.kx*=decay;e.ky*=decay;
+      if(e.knockT<=0){e.knockT=0;e.kx=0;e.ky=0}
+      e.atkFlash=Math.max(e.atkFlash,0.04);
+      continue;
     }
     const d=dist(e,p);
     if(!e.active){
