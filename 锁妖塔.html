@@ -101,6 +101,9 @@ const JINGJIE=[
   {name:'大乘',full:20,cost:150,ls:1650},
   {name:'渡劫',full:25,cost:200,ls:2300}
 ];
+// 符箓绫边与图标按境界上色：金丹金、元婴紫……一眼看得出这张符值几层修为
+const REALM_COLOR=['#a8d8c0','#8fc4e8','#e8c860','#c79bff','#ff9a6a','#ffc2e8','#8ff0ff','#ff8080'];
+function realmColor(r){return REALM_COLOR[clamp(r|0,0,REALM_COLOR.length-1)]}
 // 每个大境界再分前、中、后三期：每期数值 ×1.2^(1/3)，三期修满正好抵一次大境界晋升
 const PHASE_NAME=['前期','中期','后期'];
 function realmPhase(g){return clamp(((g&&g.phase)|0),0,2)}
@@ -845,14 +848,17 @@ function updateItemBar(g){
     const s=itemSlots[i],it=p.items&&p.items[i],sel=i===(p.selItem||0);
     if(s.el._sel!==sel){s.el.classList.toggle('sel',sel);s.el._sel=sel}
     const def=it&&it.count>0&&ITEM_DEFS[it.type]?ITEM_DEFS[it.type]:null;
-    const im=def&&def.img?IMG[def.img]:null,src=im&&im.src?im.src:'';
-    if(s.img._src!==src){s.img._src=src;s.img.src=src;s.img.style.display=src?'block':'none'}
-    // 没有贴图的道具（符箓、灵力丹）用字符顶上：符箓颜色跟阶位走，其余跟道具色
     const isFulu=!!(it&&it.type==='fulu');
-    const glyph=isFulu?'符':(def&&def.glyph)||'';
+    // 符箓按境界换一张图标：绫边颜色不同，六格里混着几阶的符也一眼分得清
+    let im=def&&def.img?IMG[def.img]:null;
+    if(isFulu)im=IMG['fulu'+clamp(it.r||2,0,JINGJIE.length-1)]||IMG.fulu;
+    const src=im&&im.src?im.src:'';
+    if(s.img._src!==src){s.img._src=src;s.img.src=src;s.img.style.display=src?'block':'none'}
+    // 确实没有图的道具才退回写字；符箓与灵力丹现在都有图案了
+    const glyph=src?'':((def&&def.glyph)||'');
     if(s.glyph._t!==glyph){s.glyph._t=glyph;s.glyph.textContent=glyph;s.glyph.style.display=glyph?'block':'none'}
     if(glyph){
-      const gc=isFulu?mishuTier(it.mid).color:((def&&def.color)||'#e8e0c8');
+      const gc=(def&&def.color)||'#e8e0c8';
       if(s.glyph._c!==gc){s.glyph._c=gc;s.glyph.style.color=gc}
     }
     const num=it&&it.count>0?String(it.count):'';
@@ -869,7 +875,7 @@ function updateItemBar(g){
         const need=JINGJIE[cur.r]?JINGJIE[cur.r].name:''; 
         const deficit=Math.max(0,(cur.r||0)-realmStep(g));
         txt=fuluName(cur)+' · 余'+cur.count+'次 · '+(deficit>0?('越阶激发，耗灵 '+fuluMpCost(g,cur)):'R 激发（耗灵 '+fuluMpCost(g,cur)+'）');
-        col=mishuTier(cur.mid).color;
+        col=realmColor(cur.r||2);
       }else if(ITEM_DEFS[cur.type]){
         txt=ITEM_DEFS[cur.type].name+' ×'+cur.count+' · R 使用';
         col=ITEM_DEFS[cur.type].color;
@@ -1535,13 +1541,19 @@ const OBST={
   fire:  {solid:false,hp:2, fire:10,slow:0,  boom:false},
   web:   {solid:false,hp:0, fire:0, slow:0.45,boom:false},
   barrel:{solid:true, hp:2, fire:0, slow:0,  boom:true},
-  npc:   {solid:true, hp:0, fire:0, slow:0,  boom:false} // 人：实心、打不碎、不参与画图（老板另有绘制函数）
+  npc:   {solid:true, hp:0, fire:0, slow:0,  boom:false}, // 人：实心、打不碎、不参与画图（老板另有绘制函数）
+  // 以下三种是摆设：由设计器摆位置，不挡路、打不碎，只负责好看
+  censer:{solid:false,hp:0, fire:0, slow:0,  boom:false},
+  lingzhi:{solid:false,hp:0,fire:0, slow:0,  boom:false},
+  goods: {solid:false,hp:0, fire:0, slow:0,  boom:false},
+  chest: {solid:false,hp:0, fire:0, slow:0,  boom:false}  // 宝匣的"位置标记"，真正的箱子在 g.chests 里
 };
-const OBST_SIZE={rock:[30,30],pillar:[20,60],urn:[24,26],fire:[24,30],web:[30,22],barrel:[26,26],npc:[35,44]};
+const OBST_SIZE={rock:[30,30],pillar:[20,60],urn:[24,26],fire:[24,30],web:[30,22],barrel:[26,26],npc:[42,44],
+                 censer:[30,34],lingzhi:[34,26],goods:[26,18],chest:[32,30]};
 
 // 用户设计的房间障碍布局（2026-12-04 从房间障碍设计器导出，替换掉原先的预设图案）
 // 坐标以房间左上角为原点，接入时直接用 r.x + o.x / r.y + o.y；doors 记录设计时的门洞方向
-const ROOM_LAYOUTS=[{"name":"布局1","obstacles":[{"kind":"rock","x":252,"y":128},{"kind":"urn","x":0,"y":0},{"kind":"urn","x":0,"y":262},{"kind":"urn","x":512,"y":0},{"kind":"urn","x":512,"y":262},{"kind":"pillar","x":24,"y":7},{"kind":"pillar","x":16,"y":231},{"kind":"pillar","x":496,"y":231},{"kind":"pillar","x":496,"y":7},{"kind":"pillar","x":40,"y":23},{"kind":"pillar","x":56,"y":39},{"kind":"pillar","x":72,"y":55},{"kind":"pillar","x":32,"y":215},{"kind":"pillar","x":48,"y":199},{"kind":"pillar","x":480,"y":215},{"kind":"pillar","x":464,"y":199},{"kind":"pillar","x":448,"y":183},{"kind":"pillar","x":64,"y":183},{"kind":"pillar","x":480,"y":23},{"kind":"pillar","x":464,"y":39},{"kind":"pillar","x":448,"y":55},{"kind":"rock","x":253,"y":49},{"kind":"rock","x":253,"y":73},{"kind":"rock","x":253,"y":97},{"kind":"rock","x":253,"y":161},{"kind":"rock","x":253,"y":193},{"kind":"rock","x":221,"y":129},{"kind":"rock","x":189,"y":129},{"kind":"rock","x":285,"y":129},{"kind":"rock","x":317,"y":129}],"doors":{"up":true,"down":true,"left":true,"right":true}},{"name":"布局2","obstacles":[{"kind":"rock","x":133,"y":41},{"kind":"rock","x":165,"y":41},{"kind":"rock","x":197,"y":41},{"kind":"rock","x":101,"y":65},{"kind":"rock","x":301,"y":41},{"kind":"rock","x":101,"y":185},{"kind":"rock","x":133,"y":209},{"kind":"rock","x":165,"y":209},{"kind":"rock","x":197,"y":209},{"kind":"rock","x":301,"y":209},{"kind":"rock","x":333,"y":209},{"kind":"rock","x":365,"y":209},{"kind":"rock","x":333,"y":41},{"kind":"rock","x":365,"y":41},{"kind":"rock","x":397,"y":65},{"kind":"rock","x":397,"y":185},{"kind":"web","x":269,"y":45},{"kind":"web","x":237,"y":45},{"kind":"web","x":237,"y":213},{"kind":"web","x":269,"y":213},{"kind":"web","x":397,"y":117},{"kind":"web","x":397,"y":149},{"kind":"web","x":101,"y":117},{"kind":"web","x":101,"y":149},{"kind":"barrel","x":239,"y":115},{"kind":"barrel","x":271,"y":115},{"kind":"barrel","x":239,"y":147},{"kind":"barrel","x":271,"y":147},{"kind":"urn","x":0,"y":0},{"kind":"urn","x":0,"y":262},{"kind":"urn","x":512,"y":0},{"kind":"urn","x":512,"y":259},{"kind":"pillar","x":106,"y":178},{"kind":"pillar","x":106,"y":10},{"kind":"pillar","x":402,"y":10},{"kind":"pillar","x":402,"y":178}],"doors":{"up":true,"down":true,"left":true,"right":true}},{"name":"布局3","obstacles":[{"kind":"fire","x":24,"y":28},{"kind":"fire","x":24,"y":236},{"kind":"fire","x":488,"y":236},{"kind":"fire","x":488,"y":20},{"kind":"fire","x":304,"y":84},{"kind":"fire","x":208,"y":84},{"kind":"fire","x":208,"y":180},{"kind":"fire","x":304,"y":180},{"kind":"web","x":237,"y":85},{"kind":"web","x":269,"y":85},{"kind":"web","x":205,"y":117},{"kind":"web","x":205,"y":149},{"kind":"web","x":301,"y":117},{"kind":"web","x":301,"y":149},{"kind":"web","x":237,"y":181},{"kind":"web","x":269,"y":181},{"kind":"barrel","x":159,"y":51},{"kind":"barrel","x":159,"y":211},{"kind":"barrel","x":351,"y":211},{"kind":"barrel","x":351,"y":51},{"kind":"rock","x":157,"y":81},{"kind":"rock","x":157,"y":177},{"kind":"rock","x":205,"y":209},{"kind":"rock","x":301,"y":209},{"kind":"rock","x":349,"y":177},{"kind":"rock","x":349,"y":81},{"kind":"rock","x":301,"y":49},{"kind":"rock","x":205,"y":49}],"doors":{"up":true,"down":true,"left":true,"right":true}},{"name":"布局4","obstacles":[{"kind":"barrel","x":0,"y":227},{"kind":"barrel","x":47,"y":227},{"kind":"barrel","x":95,"y":227},{"kind":"barrel","x":143,"y":227},{"kind":"barrel","x":191,"y":227},{"kind":"barrel","x":319,"y":227},{"kind":"barrel","x":367,"y":227},{"kind":"barrel","x":415,"y":227},{"kind":"barrel","x":463,"y":227},{"kind":"barrel","x":510,"y":227},{"kind":"barrel","x":0,"y":27},{"kind":"barrel","x":47,"y":27},{"kind":"barrel","x":95,"y":27},{"kind":"barrel","x":143,"y":27},{"kind":"barrel","x":191,"y":27},{"kind":"barrel","x":319,"y":27},{"kind":"barrel","x":367,"y":27},{"kind":"barrel","x":415,"y":27},{"kind":"barrel","x":463,"y":27},{"kind":"barrel","x":510,"y":27},{"kind":"web","x":21,"y":237},{"kind":"web","x":69,"y":237},{"kind":"web","x":117,"y":237},{"kind":"web","x":165,"y":237},{"kind":"web","x":341,"y":237},{"kind":"web","x":389,"y":237},{"kind":"web","x":437,"y":237},{"kind":"web","x":485,"y":237},{"kind":"fire","x":216,"y":228},{"kind":"fire","x":256,"y":228},{"kind":"fire","x":296,"y":228},{"kind":"fire","x":216,"y":28},{"kind":"fire","x":256,"y":28},{"kind":"fire","x":296,"y":28},{"kind":"web","x":21,"y":37},{"kind":"web","x":69,"y":37},{"kind":"web","x":117,"y":37},{"kind":"web","x":165,"y":37},{"kind":"web","x":341,"y":37},{"kind":"web","x":389,"y":37},{"kind":"web","x":437,"y":37},{"kind":"web","x":485,"y":37},{"kind":"rock","x":0,"y":257},{"kind":"rock","x":506,"y":257},{"kind":"rock","x":506,"y":0},{"kind":"rock","x":0,"y":0},{"kind":"urn","x":0,"y":59},{"kind":"urn","x":0,"y":83},{"kind":"urn","x":0,"y":179},{"kind":"urn","x":0,"y":203},{"kind":"urn","x":512,"y":179},{"kind":"urn","x":512,"y":203},{"kind":"urn","x":512,"y":59},{"kind":"urn","x":512,"y":83},{"kind":"pillar","x":192,"y":55},{"kind":"pillar","x":320,"y":55},{"kind":"pillar","x":192,"y":183},{"kind":"pillar","x":320,"y":183}],"doors":{"up":false,"down":false,"left":true,"right":true}},{"name":"布局5","obstacles":[{"kind":"urn","x":0,"y":0},{"kind":"urn","x":0,"y":19},{"kind":"urn","x":0,"y":43},{"kind":"urn","x":0,"y":67},{"kind":"urn","x":0,"y":91},{"kind":"urn","x":0,"y":115},{"kind":"urn","x":0,"y":139},{"kind":"urn","x":0,"y":163},{"kind":"urn","x":0,"y":187},{"kind":"urn","x":0,"y":211},{"kind":"urn","x":0,"y":235},{"kind":"urn","x":0,"y":259},{"kind":"urn","x":512,"y":262},{"kind":"urn","x":512,"y":235},{"kind":"urn","x":512,"y":211},{"kind":"urn","x":512,"y":187},{"kind":"urn","x":512,"y":163},{"kind":"urn","x":512,"y":139},{"kind":"urn","x":512,"y":115},{"kind":"urn","x":512,"y":91},{"kind":"urn","x":512,"y":67},{"kind":"urn","x":512,"y":43},{"kind":"urn","x":512,"y":19},{"kind":"urn","x":512,"y":0},{"kind":"web","x":21,"y":0},{"kind":"web","x":21,"y":21},{"kind":"web","x":21,"y":45},{"kind":"web","x":21,"y":69},{"kind":"web","x":21,"y":93},{"kind":"web","x":21,"y":117},{"kind":"web","x":21,"y":141},{"kind":"web","x":21,"y":165},{"kind":"web","x":21,"y":189},{"kind":"web","x":21,"y":213},{"kind":"web","x":21,"y":237},{"kind":"web","x":21,"y":261},{"kind":"web","x":485,"y":0},{"kind":"web","x":485,"y":21},{"kind":"web","x":485,"y":45},{"kind":"web","x":485,"y":69},{"kind":"web","x":485,"y":93},{"kind":"web","x":485,"y":117},{"kind":"web","x":485,"y":141},{"kind":"web","x":485,"y":165},{"kind":"web","x":485,"y":189},{"kind":"web","x":485,"y":213},{"kind":"web","x":485,"y":237},{"kind":"web","x":485,"y":261},{"kind":"fire","x":80,"y":0},{"kind":"fire","x":80,"y":44},{"kind":"fire","x":80,"y":92},{"kind":"fire","x":80,"y":156},{"kind":"fire","x":80,"y":212},{"kind":"fire","x":80,"y":264},{"kind":"barrel","x":79,"y":123},{"kind":"fire","x":432,"y":0},{"kind":"fire","x":432,"y":44},{"kind":"fire","x":432,"y":92},{"kind":"fire","x":432,"y":260},{"kind":"fire","x":432,"y":212},{"kind":"fire","x":432,"y":164},{"kind":"barrel","x":431,"y":123},{"kind":"rock","x":109,"y":121},{"kind":"rock","x":397,"y":121}],"doors":{"up":true,"down":true,"left":false,"right":false}},{"name":"布局6","obstacles":[],"doors":{"up":true,"down":true,"left":true,"right":true}}];
+const ROOM_LAYOUTS=[{"name":"布局1","obstacles":[{"kind":"rock","x":252,"y":128},{"kind":"urn","x":0,"y":0},{"kind":"urn","x":0,"y":262},{"kind":"urn","x":512,"y":0},{"kind":"urn","x":512,"y":262},{"kind":"pillar","x":24,"y":7},{"kind":"pillar","x":16,"y":231},{"kind":"pillar","x":496,"y":231},{"kind":"pillar","x":496,"y":7},{"kind":"pillar","x":40,"y":23},{"kind":"pillar","x":56,"y":39},{"kind":"pillar","x":72,"y":55},{"kind":"pillar","x":32,"y":215},{"kind":"pillar","x":48,"y":199},{"kind":"pillar","x":480,"y":215},{"kind":"pillar","x":464,"y":199},{"kind":"pillar","x":448,"y":183},{"kind":"pillar","x":64,"y":183},{"kind":"pillar","x":480,"y":23},{"kind":"pillar","x":464,"y":39},{"kind":"pillar","x":448,"y":55},{"kind":"rock","x":253,"y":49},{"kind":"rock","x":253,"y":73},{"kind":"rock","x":253,"y":97},{"kind":"rock","x":253,"y":161},{"kind":"rock","x":253,"y":193},{"kind":"rock","x":221,"y":129},{"kind":"rock","x":189,"y":129},{"kind":"rock","x":285,"y":129},{"kind":"rock","x":317,"y":129}],"doors":{"up":true,"down":true,"left":true,"right":true}},{"name":"布局2","obstacles":[{"kind":"rock","x":133,"y":41},{"kind":"rock","x":165,"y":41},{"kind":"rock","x":197,"y":41},{"kind":"rock","x":101,"y":65},{"kind":"rock","x":301,"y":41},{"kind":"rock","x":101,"y":185},{"kind":"rock","x":133,"y":209},{"kind":"rock","x":165,"y":209},{"kind":"rock","x":197,"y":209},{"kind":"rock","x":301,"y":209},{"kind":"rock","x":333,"y":209},{"kind":"rock","x":365,"y":209},{"kind":"rock","x":333,"y":41},{"kind":"rock","x":365,"y":41},{"kind":"rock","x":397,"y":65},{"kind":"rock","x":397,"y":185},{"kind":"web","x":269,"y":45},{"kind":"web","x":237,"y":45},{"kind":"web","x":237,"y":213},{"kind":"web","x":269,"y":213},{"kind":"web","x":397,"y":117},{"kind":"web","x":397,"y":149},{"kind":"web","x":101,"y":117},{"kind":"web","x":101,"y":149},{"kind":"barrel","x":239,"y":115},{"kind":"barrel","x":271,"y":115},{"kind":"barrel","x":239,"y":147},{"kind":"barrel","x":271,"y":147},{"kind":"urn","x":0,"y":0},{"kind":"urn","x":0,"y":262},{"kind":"urn","x":512,"y":0},{"kind":"urn","x":512,"y":259},{"kind":"pillar","x":106,"y":178},{"kind":"pillar","x":106,"y":10},{"kind":"pillar","x":402,"y":10},{"kind":"pillar","x":402,"y":178}],"doors":{"up":true,"down":true,"left":true,"right":true}},{"name":"布局3","obstacles":[{"kind":"fire","x":24,"y":28},{"kind":"fire","x":24,"y":236},{"kind":"fire","x":488,"y":236},{"kind":"fire","x":488,"y":20},{"kind":"fire","x":304,"y":84},{"kind":"fire","x":208,"y":84},{"kind":"fire","x":208,"y":180},{"kind":"fire","x":304,"y":180},{"kind":"web","x":237,"y":85},{"kind":"web","x":269,"y":85},{"kind":"web","x":205,"y":117},{"kind":"web","x":205,"y":149},{"kind":"web","x":301,"y":117},{"kind":"web","x":301,"y":149},{"kind":"web","x":237,"y":181},{"kind":"web","x":269,"y":181},{"kind":"barrel","x":159,"y":51},{"kind":"barrel","x":159,"y":211},{"kind":"barrel","x":351,"y":211},{"kind":"barrel","x":351,"y":51},{"kind":"rock","x":157,"y":81},{"kind":"rock","x":157,"y":177},{"kind":"rock","x":205,"y":209},{"kind":"rock","x":301,"y":209},{"kind":"rock","x":349,"y":177},{"kind":"rock","x":349,"y":81},{"kind":"rock","x":301,"y":49},{"kind":"rock","x":205,"y":49}],"doors":{"up":true,"down":true,"left":true,"right":true}},{"name":"布局4","obstacles":[{"kind":"barrel","x":0,"y":227},{"kind":"barrel","x":47,"y":227},{"kind":"barrel","x":95,"y":227},{"kind":"barrel","x":143,"y":227},{"kind":"barrel","x":191,"y":227},{"kind":"barrel","x":319,"y":227},{"kind":"barrel","x":367,"y":227},{"kind":"barrel","x":415,"y":227},{"kind":"barrel","x":463,"y":227},{"kind":"barrel","x":510,"y":227},{"kind":"barrel","x":0,"y":27},{"kind":"barrel","x":47,"y":27},{"kind":"barrel","x":95,"y":27},{"kind":"barrel","x":143,"y":27},{"kind":"barrel","x":191,"y":27},{"kind":"barrel","x":319,"y":27},{"kind":"barrel","x":367,"y":27},{"kind":"barrel","x":415,"y":27},{"kind":"barrel","x":463,"y":27},{"kind":"barrel","x":510,"y":27},{"kind":"web","x":21,"y":237},{"kind":"web","x":69,"y":237},{"kind":"web","x":117,"y":237},{"kind":"web","x":165,"y":237},{"kind":"web","x":341,"y":237},{"kind":"web","x":389,"y":237},{"kind":"web","x":437,"y":237},{"kind":"web","x":485,"y":237},{"kind":"fire","x":216,"y":228},{"kind":"fire","x":256,"y":228},{"kind":"fire","x":296,"y":228},{"kind":"fire","x":216,"y":28},{"kind":"fire","x":256,"y":28},{"kind":"fire","x":296,"y":28},{"kind":"web","x":21,"y":37},{"kind":"web","x":69,"y":37},{"kind":"web","x":117,"y":37},{"kind":"web","x":165,"y":37},{"kind":"web","x":341,"y":37},{"kind":"web","x":389,"y":37},{"kind":"web","x":437,"y":37},{"kind":"web","x":485,"y":37},{"kind":"rock","x":0,"y":257},{"kind":"rock","x":506,"y":257},{"kind":"rock","x":506,"y":0},{"kind":"rock","x":0,"y":0},{"kind":"urn","x":0,"y":59},{"kind":"urn","x":0,"y":83},{"kind":"urn","x":0,"y":179},{"kind":"urn","x":0,"y":203},{"kind":"urn","x":512,"y":179},{"kind":"urn","x":512,"y":203},{"kind":"urn","x":512,"y":59},{"kind":"urn","x":512,"y":83},{"kind":"pillar","x":192,"y":55},{"kind":"pillar","x":320,"y":55},{"kind":"pillar","x":192,"y":183},{"kind":"pillar","x":320,"y":183}],"doors":{"up":false,"down":false,"left":true,"right":true}},{"name":"布局5","obstacles":[{"kind":"urn","x":0,"y":0},{"kind":"urn","x":0,"y":19},{"kind":"urn","x":0,"y":43},{"kind":"urn","x":0,"y":67},{"kind":"urn","x":0,"y":91},{"kind":"urn","x":0,"y":115},{"kind":"urn","x":0,"y":139},{"kind":"urn","x":0,"y":163},{"kind":"urn","x":0,"y":187},{"kind":"urn","x":0,"y":211},{"kind":"urn","x":0,"y":235},{"kind":"urn","x":0,"y":259},{"kind":"urn","x":512,"y":262},{"kind":"urn","x":512,"y":235},{"kind":"urn","x":512,"y":211},{"kind":"urn","x":512,"y":187},{"kind":"urn","x":512,"y":163},{"kind":"urn","x":512,"y":139},{"kind":"urn","x":512,"y":115},{"kind":"urn","x":512,"y":91},{"kind":"urn","x":512,"y":67},{"kind":"urn","x":512,"y":43},{"kind":"urn","x":512,"y":19},{"kind":"urn","x":512,"y":0},{"kind":"web","x":21,"y":0},{"kind":"web","x":21,"y":21},{"kind":"web","x":21,"y":45},{"kind":"web","x":21,"y":69},{"kind":"web","x":21,"y":93},{"kind":"web","x":21,"y":117},{"kind":"web","x":21,"y":141},{"kind":"web","x":21,"y":165},{"kind":"web","x":21,"y":189},{"kind":"web","x":21,"y":213},{"kind":"web","x":21,"y":237},{"kind":"web","x":21,"y":261},{"kind":"web","x":485,"y":0},{"kind":"web","x":485,"y":21},{"kind":"web","x":485,"y":45},{"kind":"web","x":485,"y":69},{"kind":"web","x":485,"y":93},{"kind":"web","x":485,"y":117},{"kind":"web","x":485,"y":141},{"kind":"web","x":485,"y":165},{"kind":"web","x":485,"y":189},{"kind":"web","x":485,"y":213},{"kind":"web","x":485,"y":237},{"kind":"web","x":485,"y":261},{"kind":"fire","x":80,"y":0},{"kind":"fire","x":80,"y":44},{"kind":"fire","x":80,"y":92},{"kind":"fire","x":80,"y":156},{"kind":"fire","x":80,"y":212},{"kind":"fire","x":80,"y":264},{"kind":"barrel","x":79,"y":123},{"kind":"fire","x":432,"y":0},{"kind":"fire","x":432,"y":44},{"kind":"fire","x":432,"y":92},{"kind":"fire","x":432,"y":260},{"kind":"fire","x":432,"y":212},{"kind":"fire","x":432,"y":164},{"kind":"barrel","x":431,"y":123},{"kind":"rock","x":109,"y":121},{"kind":"rock","x":397,"y":121}],"doors":{"up":true,"down":true,"left":false,"right":false}},{"name":"布局6","obstacles":[],"doors":{"up":true,"down":true,"left":true,"right":true}},{"name":"陈设甲·炉左盆右","obstacles":[{"kind":"censer","x":34,"y":248},{"kind":"lingzhi","x":498,"y":256},{"kind":"pillar","x":108,"y":56},{"kind":"pillar","x":408,"y":56},{"kind":"rock","x":196,"y":150},{"kind":"rock","x":342,"y":150},{"kind":"urn","x":2,"y":2},{"kind":"urn","x":510,"y":2},{"kind":"urn","x":2,"y":260},{"kind":"urn","x":510,"y":260}],"doors":{"up":true,"down":true,"left":true,"right":true},"cells":[{"x":0,"y":0}]},{"name":"陈设乙·斜柱蛛网","obstacles":[{"kind":"lingzhi","x":36,"y":28},{"kind":"censer","x":470,"y":246},{"kind":"pillar","x":148,"y":198},{"kind":"pillar","x":396,"y":58},{"kind":"rock","x":250,"y":138},{"kind":"rock","x":288,"y":166},{"kind":"web","x":104,"y":110},{"kind":"web","x":426,"y":188},{"kind":"urn","x":2,"y":2},{"kind":"urn","x":510,"y":260}],"doors":{"up":true,"down":true,"left":true,"right":true},"cells":[{"x":0,"y":0}]},{"name":"陈设丙·炉居中","obstacles":[{"kind":"censer","x":269,"y":120},{"kind":"lingzhi","x":56,"y":258},{"kind":"rock","x":118,"y":214},{"kind":"rock","x":416,"y":72},{"kind":"urn","x":2,"y":2},{"kind":"urn","x":510,"y":2}],"doors":{"up":true,"down":true,"left":true,"right":true},"cells":[{"x":0,"y":0}]},{"name":"货栈·一柜七货","obstacles":[{"kind":"keeper","x":247,"y":98},{"kind":"goods","x":111,"y":165},{"kind":"goods","x":207,"y":165},{"kind":"goods","x":303,"y":165},{"kind":"goods","x":399,"y":165},{"kind":"goods","x":159,"y":207},{"kind":"goods","x":255,"y":207},{"kind":"goods","x":351,"y":207}],"doors":{"up":true,"down":true,"left":true,"right":true},"cells":[{"x":0,"y":0}]},{"name":"宝库·匣居中","obstacles":[{"kind":"chest","x":252,"y":114}],"doors":{"up":true,"down":true,"left":true,"right":true},"cells":[{"x":0,"y":0}]},{"name":"长厅·双柱夹道","obstacles":[{"kind":"censer","x":34,"y":248},{"kind":"lingzhi","x":1066,"y":258},{"kind":"pillar","x":470,"y":130},{"kind":"pillar","x":614,"y":130},{"kind":"rock","x":164,"y":70},{"kind":"rock","x":904,"y":70},{"kind":"rock","x":164,"y":210},{"kind":"rock","x":904,"y":210},{"kind":"urn","x":2,"y":2},{"kind":"urn","x":1080,"y":2},{"kind":"urn","x":2,"y":260},{"kind":"urn","x":1080,"y":260}],"doors":{"up":true,"down":true,"left":true,"right":true},"cells":[{"x":0,"y":0},{"x":1,"y":0}]},{"name":"回廊·L形","obstacles":[{"kind":"censer","x":34,"y":566},{"kind":"lingzhi","x":1066,"y":252},{"kind":"pillar","x":470,"y":130},{"kind":"pillar","x":470,"y":466},{"kind":"rock","x":224,"y":180},{"kind":"rock","x":844,"y":180},{"kind":"rock","x":224,"y":464},{"kind":"urn","x":2,"y":2},{"kind":"urn","x":1080,"y":2},{"kind":"urn","x":2,"y":578}],"doors":{"up":true,"down":true,"left":true,"right":true},"cells":[{"x":0,"y":0},{"x":1,"y":0},{"x":0,"y":1}]}];
 // 一格的四面：哪几面有门（用来挑布局），哪几面是通着同房间的邻格（用来留过道）
 function cellFaces(r,c,doors){
   const f={up:false,down:false,left:false,right:false};
@@ -1650,15 +1662,24 @@ function makeObst(kind,x,y){
 }
 
 // 货栈老板站哪儿：脚底落在房间中心上方 8 像素，正好在货品后头
-function shopkeeperPos(r){return {x:r.cx,y:r.cy-8}}
+// 老板站哪儿：设计器里画了 keeper 就照它（布局给的是左上角），否则落在屋子中心略上方
+function shopkeeperBox(r){
+  const w=OBST_SIZE.npc[0],h=OBST_SIZE.npc[1];
+  const ps=layoutPoints(r,'keeper');
+  // 脚底比方框下沿高 6 像素：贴上去时玩家不会和自己的影子叠成一团
+  if(ps.length)return {x:ps[0].x,y:ps[0].y,w:w,h:h,foot:ps[0].y+h-6};
+  return {x:r.cx-w/2,y:r.cy-46,w:w,h:h,foot:r.cy-8};
+}
+function shopkeeperPos(r){const b=shopkeeperBox(r);return {x:b.x+b.w/2,y:b.foot}}
 
 // 货栈只摆老板一个人的身体：一块实心方框，连他那根幌杆一起挡住。
-// 方框 35×44：宽到盖住幌杆，上沿罩住斗笠，下沿比脚底还低 6 像素，
-// 玩家贴上来时能留出一小步距离，不会和自己的影子叠成一团。
+// 方框 42×44：以人为中线左右各 21 像素（幌杆右沿正好在中线右 21），上沿罩住斗笠，
+// 下沿比脚底还低 6 像素，玩家贴上来时能留出一小步距离，不会和自己的影子叠成一团。
 function shopObstacles(r){
-  const kp=shopkeeperPos(r);
-  const o=makeObst('npc',kp.x-14,kp.y-38);
+  const b=shopkeeperBox(r);
+  const o=makeObst('npc',b.x,b.y);
   o.keeper=true;
+  o.designed=layoutPoints(r,'keeper').length>0;
   return [o];
 }
 
@@ -1682,10 +1703,87 @@ function treasureObstacles(r){
   return out;
 }
 
+// ===== 用户在房间障碍设计器里画的布局 =====
+// 导出的布局带 cells（房间形状）。同一形状可能存了好几套，随机挑一套，
+// 这样同一个长厅在不同层的样子也不一样。
+function shapeKeyOf(cells){
+  const cs=(cells&&cells.length)?cells:[{x:0,y:0}];
+  let mx=1e9,my=1e9;
+  for(const c of cs){if(c.x<mx)mx=c.x;if(c.y<my)my=c.y}
+  return cs.map(c=>((c.x-mx)+','+(c.y-my))).sort().join('|');
+}
+// 判断"新设计"：里面放了装饰、老板、货位、宝匣位这些老布局没有的东西
+function layoutList(L){return (L&&(L.obstacles||L.obst))||[]}
+function layoutHasNewStuff(L){
+  return layoutList(L).some(o=>o.kind==='censer'||o.kind==='lingzhi'||o.kind==='chest'||o.kind==='keeper'||o.kind==='goods');
+}
+function layoutsForRoom(r){
+  const key=shapeKeyOf(r.cells||[{x:r.gx,y:r.gy}]);
+  return ROOM_LAYOUTS.filter(L=>shapeKeyOf(L.cells)===key);
+}
+function pickRoomLayout(r){
+  const cands=layoutsForRoom(r);
+  if(!cands.length)return null;
+  const single=(r.cells||[]).length<=1;
+  const id=r.roomType&&r.roomType.id;
+  const has=(L,k)=>layoutList(L).some(o=>o.kind===k);
+  let use=cands;
+  // 商店只用画了老板的那套，丹房只用画了宝匣位的那套，普通房不拿这两类专用布局，
+  // 免得货栈长出宝箱、宝库站着老板
+  if(id==='shop')use=cands.filter(L=>has(L,'keeper'));
+  else if(id==='treasure')use=cands.filter(L=>has(L,'chest'));
+  else use=cands.filter(L=>!has(L,'keeper')&&!has(L,'chest'));
+  // 单格房：只有放了新物件（装饰等）才改用它；旧的六套仍按门洞挑，归老逻辑
+  if(single&&id!=='shop'&&id!=='treasure')use=use.filter(layoutHasNewStuff);
+  return use.length?pick(use):null;
+}
+// 这间房最终用哪套布局：缓存一份，免得老板用 A 套、商品用 B 套，对不上
+function roomLayout(r){
+  if(r._lay===undefined)r._lay=pickRoomLayout(r);
+  return r._lay;
+}
+// 布局里的某类物件，转成世界坐标（左上角），可以有多件
+// 设计器存的 x/y 与 r.x/r.y 同一基准（房间内区的左上角），直接相加即可
+function layoutPoints(r,kind){
+  const L=roomLayout(r);
+  if(!L)return [];
+  const out=[];
+  for(const o of layoutList(L)){
+    if(o.kind===kind)out.push({x:r.x+o.x,y:r.y+o.y});
+  }
+  return out;
+}
+function layoutObstacles(r,L,doors){
+  const out=[];
+  const clear=[];
+  for(const c of (r.cells||[{x:r.gx,y:r.gy}]))for(const q of cellClearRects(r,c,doors))clear.push(q);
+  for(const o of layoutList(L)){
+    const sz=OBST_SIZE[o.kind];if(!sz)continue;
+    if(o.x<0||o.y<0||o.x+sz[0]>r.w+2||o.y+sz[1]>r.h+2)continue;   // 超出房间的丢掉
+    const x=r.x+o.x,y=r.y+o.y;
+    // L 形的缺口是"非本房"的空地，摆在那儿会跑到隔壁屋或墙外去：只收中心落在本房格子里的
+    const mcx=x+sz[0]/2,mcy=y+sz[1]/2;
+    const inOwn=(r.cells&&r.cells.length?r.cells:[{x:r.gx,y:r.gy}]).some(c=>
+      mcx>c.x*CELL_W+WALL&&mcx<(c.x+1)*CELL_W-WALL&&mcy>c.y*CELL_H+WALL&&mcy<(c.y+1)*CELL_H-WALL);
+    if(!inOwn)continue;
+    const solid=OBST[o.kind]&&OBST[o.kind].solid;
+    // 挡路的东西不许压在门口进出通道上，否则这间房会自己把自己封住
+    if(solid&&clear.some(d=>x<d.x+d.w&&x+sz[0]>d.x&&y<d.y+d.h&&y+sz[1]>d.y))continue;
+    const ob=makeObst(o.kind==='keeper'?'npc':o.kind,x,y);
+    if(o.kind==='keeper')ob.keeper=true;
+    ob.designed=true;
+    out.push(ob);
+  }
+  return out;
+}
+
 function genObstacles(r,doors){
   if(r.isStart)return[];
   if(r.roomType&&r.roomType.id==='treasure')return treasureObstacles(r);
   if(r.roomType&&r.roomType.id==='shop')return shopObstacles(r);
+  // 这间房的形状在设计器里设计过，就整间盘照它摆
+  const lay=roomLayout(r);
+  if(lay)return layoutObstacles(r,lay,doors);
   const obs=[];
   const cells=r.cells||[{x:r.gx,y:r.gy}];
   const own=new Set(cells.map(c=>c.x+','+c.y));
@@ -1923,7 +2021,16 @@ function genFloor(g){
   groups.push([{x:originCell.x,y:originCell.y}]);
   const rest=cells.slice(1).sort(()=>Math.random()-0.5);
   const freeCell=(x,y)=>cellSet.has(kk(x,y))&&!usedCell.has(kk(x,y));
-  for(const c of rest){
+  // 先单独留一间单格房：不然极端情况下整张图全是长厅与 L 形（起点房又不给商店用），
+  // 货栈就没地方摆。留一格不参与合并，商店一定有一屏一间的屋子可挑。
+  let restFrom=0;
+  if(rest.length){
+    usedCell.add(kk(rest[0].x,rest[0].y));
+    groups.push([{x:rest[0].x,y:rest[0].y}]);
+    restFrom=1;
+  }
+  for(let ri=restFrom;ri<rest.length;ri++){
+    const c=rest[ri];
     if(usedCell.has(kk(c.x,c.y)))continue;
     usedCell.add(kk(c.x,c.y));
     const grp=[{x:c.x,y:c.y}];
@@ -2071,11 +2178,17 @@ function genFloor(g){
     return pool.length?pick(pool):null;
   };
   const put=(r,id)=>{if(r){assign[r.gx+','+r.gy]=byId(id);r.roomType=byId(id)}};
-  // 宝箱房固定一间；清静石室每层 80% 概率出现一间；商店从第二层起固定有一间
+  // 商店固定一间，且必须是一屏一间的单格房：老板、货位、价签都是按一格摆的，
+  // 落进两格长厅会空出半间屋子。先挑商店（只在单格房里挑），再挑别的特殊房。
+  if(!isBoss){
+    const pool=spawnable.filter(r=>!assign[r.gx+','+r.gy]&&!r.bossRoom);
+    const singles=pool.filter(r=>!r.cells||r.cells.length===1);
+    put(singles.length?pick(singles):pickSpawn(),'shop');
+  }
+  // 宝箱房固定一间；清静石室每层 80% 概率出现一间
   const treasureRoom=pickSpawn();put(treasureRoom,'treasure');
   const emptyRoom=Math.random()<0.8?pickSpawn():null;
   if(emptyRoom)put(emptyRoom,'empty');
-  if(!isBoss){const shopRoom=pickSpawn();put(shopRoom,'shop')}
   // 其余房间按权重随机，保证战斗房为主
   for(const r of spawnable){
     if(assign[r.gx+','+r.gy]||r.bossRoom)continue;
@@ -2083,22 +2196,32 @@ function genFloor(g){
     let roll=Math.random()*total,chosen=ROOM_TYPES[0];
     for(const t of ROOM_TYPES){roll-=t.weight;if(roll<=0){chosen=t;break}}
     if(chosen.id==='treasure'&&treasureRoom)chosen=byId('normal');
-    // 清静石室只由上面的 50% 判定决定，随机池不再额外产出
-    if(chosen.id==='empty')chosen=byId('normal');
+    // 商店与清静石室都只由上面的固定判定产出，随机池不许再冒出第二间
+    if(chosen.id==='shop'||chosen.id==='empty')chosen=byId('normal');
     put(r,chosen.id);
   }
   for(const r of rooms){
     const tp=floorThemePool(g.floor);
     r.theme=r.bossRoom?tp[tp.length-1]:pick(tp);
     if(!r.roomType&&!r.isStart&&!r.bossRoom)r.roomType=byId('normal');
+    // 布局在房间类型定下来时就选好并记在房上：后面摆障碍、放宝箱、站老板、摆商品
+    // 都读同一套，不会出现"物件来自两套布局"的错位
+    r._lay=pickRoomLayout(r);
     r.obstacles=genObstacles(r,doors);
   }
   const weekMul=(1+0.55*(g.week-1))*(1+0.10*(g.floor-1))*floorStrMul(g.floor);
   const putChest=(r)=>{
-    // 丹房宝库的箱子摆在屋子正中：一进门就看得见，也不用满屋找
-    if(r.roomType&&r.roomType.id==='treasure'&&roomHasPoint(r,r.cx,r.cy)){
-      g.chests.push({x:r.cx,y:r.cy,open:false,flash:0});
-      return;
+    // 丹房宝库：设计器里画了"宝匣位"就摆在那儿，否则摆在屋子正中
+    if(r.roomType&&r.roomType.id==='treasure'){
+      const cp=layoutPoints(r,'chest');
+      if(cp.length){
+        const cx=cp[0].x+Math.round(OBST_SIZE.chest[0]/2), cy=cp[0].y+OBST_SIZE.chest[1];
+        if(roomHasPoint(r,cx,cy-8)){g.chests.push({x:cx,y:cy,open:false,flash:0});return}
+      }
+      if(roomHasPoint(r,r.cx,r.cy)){
+        g.chests.push({x:r.cx,y:r.cy,open:false,flash:0});
+        return;
+      }
     }
     for(let t=0;t<16;t++){
       const pos=freeSpot(g,r,50);
@@ -2111,6 +2234,7 @@ function genFloor(g){
       }
     }
   };
+  // 基础三丹：每层必卖，其余货色（符箓/功法/秘术）由 genFloor 按层数往上加
   const SHOP_ITEMS=[
     {type:'pill',name:'气血丹',price:18},
     {type:'lingdan',name:'灵力丹',price:20},
@@ -2139,18 +2263,49 @@ function genFloor(g){
     else if(Math.random()<rt.chest)putChest(r);
     // 商店：摆出待售商品，走近按 E 花灵石购买
     if(sp==='shop'){
-      const list=SHOP_ITEMS.slice().sort(()=>Math.random()-0.5).slice(0,4)
-        .map(it=>({type:it.type,name:it.name,price:it.price}));
-      // 商店12%概率额外出售功法卷轴：境界全随机，越高境界标价越贵
-      if(Math.random()<0.12&&JINGJIE.length){
-        const gfid=rollGongfaId(g);
-        list.push({type:'gongfa',gfid:gfid,name:'功法卷轴',price:40+gongfaJingjie(gfid)*25});
+      // 货品随层数变多：每过三层多摆一件（1~3 层四件、4~6 层五件、7~9 层六件，往后七件封顶），
+      // 同时按层数解锁符箓、功法卷轴、秘术，越往下走货架越满。
+      const fl=Math.max(1,g.floor||1);
+      const tier=Math.floor((fl-1)/3);
+      const want=Math.min(7,4+tier);
+      const pool=[...SHOP_ITEMS];
+      // 符箓：金丹起，层数越高封的秘术越强；再备一张高一境的，摆在后面当镇店之物
+      const fr=Math.min(JINGJIE.length-1,2+Math.floor(tier/2));
+      const fu1=makeFulu(g,fr);
+      if(fu1)pool.push({type:'fulu',mid:fu1.mid,r:fu1.r,count:3,name:fuluName(fu1),price:30+15*fu1.r});
+      if(fr+1<JINGJIE.length){
+        const fu2=makeFulu(g,fr+1);
+        if(fu2)pool.push({type:'fulu',mid:fu2.mid,r:fu2.r,count:3,name:fuluName(fu2),price:30+15*fu2.r});
       }
-      // 货品排成一行、按件数均分：原来固定步长 62 且卷轴落在正中，会插在两件货中间
-      const step=76, y0=r.cy+40;
+      // 功法卷轴：第二层起才有，境界越高越贵
+      if(fl>=2&&JINGJIE.length){
+        const gfid=rollGongfaId(g);
+        pool.push({type:'gongfa',gfid:gfid,name:'功法卷轴',price:40+gongfaJingjie(gfid)*25});
+      }
+      // 秘术：第四层起才有，店里卖的比地上掉的贵，但省了碰运气
+      if(fl>=4){
+        const mid=rollMishuId(g);
+        if(mid){
+          const mm=MISHU_BY_ID[mid],rr=mm?mm.r:2;
+          pool.push({type:'mishu',mid:mid,name:'《'+mishuName(mid)+'》',price:70+rr*30});
+        }
+      }
+      const list=pool.slice().sort(()=>Math.random()-0.5).slice(0,want);
+      // 设计器里在货栈画了"商品位"，就把货摆到那些位子上；没画才按默认一排排摆
+      const spots=layoutPoints(r,'goods');
+      const perRow=4, step=76;
       list.forEach((it,i)=>{
-        const x=r.cx+(i-(list.length-1)/2)*step;
-        g.pickups.push(Object.assign({x:x,y:y0,vx:0,vy:0,t:9999},it));
+        let x,y;
+        if(i<spots.length){
+          x=spots[i].x+13;y=spots[i].y+13;      // 货位中心，略偏下，货正好坐在托盘上
+        }else{
+          const k=i-spots.length, rest=list.length-spots.length;
+          const row=Math.floor(k/perRow), inRow=Math.min(perRow,rest-row*perRow);
+          const col=k%perRow;
+          x=r.cx+(col-(inRow-1)/2)*step;
+          y=r.cy+34+row*42;
+        }
+        g.pickups.push(Object.assign({x:x,y:y,vx:0,vy:0,t:9999},it));
       });
     }
     // 诅咒房：额外掉落作为高风险补偿
@@ -3422,7 +3577,7 @@ const ITEM_SLOTS=6;
 const ITEM_DEFS={
   pill:{name:'气血丹',cap:9,img:'pill',color:'#ff8888'},
   qingxin:{name:'清心丹',cap:9,img:'qingxin',color:'#7fe0b0'},
-  lingdan:{name:'灵力丹',cap:9,img:null,color:'#7fc8ff',glyph:'灵'},
+  lingdan:{name:'灵力丹',cap:9,img:'lingdan',color:'#7fc8ff'},
   // 符箓：一格里只放一张，不叠加；count 记的是还能激发几次
   fulu:{name:'符箓',cap:1,img:'fulu',color:'#e8c860',noStack:true}
 };
@@ -3486,7 +3641,7 @@ function applyPickup(g,pk){
       beep(160,0.1,'square',0.05);
       return false;
     }
-    g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.4,text:'拾得'+fuluName(f),color:mishuTier(f.mid).color});
+    g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.4,text:'拾得'+fuluName(f),color:realmColor(f.r||2)});
     sndPick();
     return true;
   }
@@ -5340,6 +5495,7 @@ function frame(t){
 }
 requestAnimationFrame(frame);
 initItemBarDom();
+initArtIcons();   // 符箓与灵力丹没有素材图，程序画好塞进 IMG，道具栏直接用（要等 JINGJIE 这些都就绪）
 
 function update(dt){
   if(scene==='menu')menuTimer+=dt;
@@ -5748,6 +5904,9 @@ function obstImgTinted(img,hue,key){
 // 单个障碍的绘制：石块/石柱/陶罐/妖火/蛛网/火药桶共用
 function drawObstacle(g,o,T,hue){
   if(o.kind==='npc')return;   // 人不是贴图障碍，绘制在 drawMerchantArt 里
+  if(o.kind==='goods'||o.kind==='chest')return;   // 货位与宝匣另有绘制（托盘、g.chests）
+  if(o.kind==='censer'){drawCenserArt(o.x+o.w/2,o.y+o.h);return}
+  if(o.kind==='lingzhi'){drawLingzhiArt(o.x+o.w/2,o.y+o.h);return}
   const OBST_IMG={rock:IMG.obsRock,pillar:IMG.obsPillar,urn:IMG.obsUrn,fire:IMG.obsFire,web:IMG.obsWeb,barrel:IMG.obsBarrel};
   const cx=o.x+o.w/2,cy=o.y+o.h/2;
   // 妖火两帧交替（170ms 一换），每根火相位错开，不会整屋一起闪
@@ -6088,12 +6247,13 @@ function followCam(g,dt){
 // ===== 场景小件：丹匣、博山炉、灵芝盆 =====
 // 一律代码画，不用生图素材：像素网格对得齐、同一套配色，放大后也不会糊。
 // 像素椭圆：按行取整宽度填充，边缘天然是阶梯，不会被磨圆
-function pixBlob(cx,cy,rx,ry,color){
-  ctx.fillStyle=color;
+function pixBlob(cx,cy,rx,ry,color,C){
+  C=C||ctx;
+  C.fillStyle=color;
   for(let dy=-ry;dy<=ry;dy++){
     const k=1-(dy*dy)/(ry*ry);
     const w=Math.round(rx*Math.sqrt(k>0?k:0));
-    if(w>0)ctx.fillRect(cx-w,cy+dy,w*2+1,1);
+    if(w>0)C.fillRect(cx-w,cy+dy,w*2+1,1);
   }
 }
 // 丹匣：紫檀匣身、朱漆束腰、云纹金包角，拱盖上压一片鎏金云头，正中玉锁，缝里透丹光
@@ -6404,6 +6564,166 @@ function drawMerchantArt(cx, by){
   ctx.fillStyle='#6d4d24';ctx.fillRect(x-5,y-33,1,5);ctx.fillRect(x+4,y-33,1,5);
 }
 
+// ===== 符箓与灵力丹的图案 =====
+// 两样东西都要在三处露面：掉在地上、摆在货台上、缩成道具栏里的小图标。
+// 所以统一成「以 (x,y) 为中心、按 s 缩放」的纯绘制函数，最后一参可指定画布。
+
+function drawLingdanArt(x,y,s,opt,C){
+  C=C||ctx;
+  opt=opt||{};
+  const t=performance.now()/1000, seed=opt.seed||0;
+  C.save();C.translate(x,y);C.scale(s,s);
+  // 灵光：呼吸着的幽蓝，掉在石板上也一眼认出是「灵」不是「血」
+  if(opt.glow!==false){
+    const pulse=0.20+0.12*(0.5+0.5*Math.sin(t*2.0+seed));
+    const gl=C.createRadialGradient(0,0,1,0,0,12);
+    gl.addColorStop(0,'rgba(130,215,255,'+pulse.toFixed(3)+')');
+    gl.addColorStop(0.55,'rgba(80,170,235,'+(pulse*0.32).toFixed(3)+')');
+    gl.addColorStop(1,'rgba(80,170,235,0)');
+    C.fillStyle=gl;C.beginPath();C.arc(0,0,12,0,Math.PI*2);C.fill();
+  }
+  // 丹体：外深内浅，左上留高光，才是一颗丹丸而不是一个蓝点
+  pixBlob(0,0.5,6,5.6,'#0c2233',C);
+  pixBlob(0,0,5.4,5.1,'#1f6796',C);
+  pixBlob(-0.5,-1,4.2,3.8,'#3593c9',C);
+  pixBlob(-1,-2,2.6,2.0,'#61bde6',C);
+  C.fillStyle='#dcf4ff';C.fillRect(-2,-3,2,2);
+  // 丹面两道短弧：别横穿正中，不然缩到 1:1 就成了一张脸
+  C.fillStyle='#8fe2ff';
+  C.fillRect(-4,2,1,1);C.fillRect(-3,3,2,1);
+  C.fillRect(2,-3,2,1);C.fillRect(3,-2,1,1);
+  C.fillStyle='#1b4d6b';
+  C.fillRect(-4,3,1,1);C.fillRect(3,-3,1,1);
+  // 绕丹的灵环：一圈压扁的点环，后半圈被丹身挡住，看着像灵气绕着丹走
+  for(let i=0;i<30;i++){
+    const a=i/30*Math.PI*2;
+    const ex=Math.round(Math.cos(a)*8.2), ey=Math.round(Math.sin(a)*3.4)+1;
+    if(ey<1&&Math.abs(ex)<=6)continue;
+    C.fillStyle=(i%5===0)?'rgba(226,247,255,0.9)':'rgba(150,225,255,0.42)';
+    C.fillRect(ex,ey,1,1);
+  }
+  // 三颗绕行的灵点：丹是活的
+  if(opt.orbit!==false){
+    for(let i=0;i<3;i++){
+      const a=t*1.5+seed+i*2.094;
+      const ox=Math.round(Math.cos(a)*8.4), oy=Math.round(Math.sin(a)*3.2-0.5);
+      C.fillStyle=i===0?'rgba(226,247,255,0.95)':'rgba(150,225,255,0.5)';
+      C.fillRect(ox,oy,1,1);
+    }
+  }
+  C.restore();
+}
+
+// 符箓：一张米黄符纸，上下两道境界色绫边，纸面朱砂符胆，风一吹会轻摆
+function drawFuluArt(x,y,s,tierColor,opt,C){
+  C=C||ctx;
+  opt=opt||{};
+  const t=performance.now()/1000;
+  const col=tierColor||'#e8c860';
+  const sway=(opt.sway===false)?0:Math.sin(t*1.7+(opt.seed||0))*0.045;
+  C.save();C.translate(x,y);C.scale(s,s);C.rotate(sway);
+  const w=7,h=10;                     // 符纸 14×20
+  // 纸影：稍稍错开，纸才像悬着
+  C.fillStyle='rgba(0,0,0,0.42)';C.fillRect(-w-1,-h+1,w*2+2,h*2);
+  // 纸面：中间亮、两边压暗，一张薄纸的厚度
+  C.fillStyle='#ddca92';C.fillRect(-w,-h,w*2,h*2);
+  C.fillStyle='#f6ebc4';C.fillRect(-w+1,-h+1,w*2-2,h*2-2);
+  C.fillStyle='#cdb473';C.fillRect(-w,-h,1,h*2);C.fillRect(w-1,-h,1,h*2);
+  // 上下绫边：境界色
+  C.fillStyle=col;C.fillRect(-w,-h,w*2,3);
+  C.fillStyle='rgba(255,255,255,0.38)';C.fillRect(-w,-h,w*2,1);
+  C.fillStyle=col;C.fillRect(-w,h-3,w*2,3);
+  C.fillStyle='rgba(0,0,0,0.25)';C.fillRect(-w,h-1,w*2,1);
+  // 符头一点朱砂
+  C.fillStyle='#b8352c';C.fillRect(-2,-h+4,4,1);C.fillRect(-1,-h+5,2,1);
+  // 符胆：一条竖笔、三道折笔，缩到这个尺寸只能这样写才不乱
+  C.fillStyle='#c03a30';
+  C.fillRect(0,-4,1,9);
+  C.fillRect(-3,-3,4,1);
+  C.fillRect(-2,0,3,1);
+  C.fillRect(-3,3,4,1);
+  C.fillRect(-1,6,3,1);
+  // 折痕与纸角高光
+  C.fillStyle='rgba(120,96,54,0.16)';C.fillRect(-3,-h+4,1,h*2-8);
+  C.fillStyle='rgba(255,255,255,0.55)';C.fillRect(-w+2,h-6,1,2);
+  C.restore();
+}
+
+// 货台上的商品：一块木托盘，货摆在盘里，名字与价签挂在上方
+function drawShopGood(g,pk){
+  const x=pk.x,y=pk.y;
+  // 托盘：三层椭圆做出厚度
+  ctx.fillStyle='rgba(0,0,0,0.30)';
+  ctx.beginPath();ctx.ellipse(x,y+4,21,6,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#3a2615';
+  ctx.beginPath();ctx.ellipse(x,y+1,20,6,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#5d3f24';
+  ctx.beginPath();ctx.ellipse(x,y-1,18,5,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#8a6238';ctx.fillRect(x-15,y-4,30,1);
+  // 货：三类各有各的样子，一眼分得清
+  const ty=y-7;   // 图案立在托盘面上，别把上面的价签顶到
+  if(pk.type==='lingdan'){
+    drawLingdanArt(x,ty,1.12,{seed:x});
+  }else if(pk.type==='fulu'){
+    drawFuluArt(x,ty-1,0.85,realmColor(pk.r||2),{seed:x});
+  }else if(pk.type==='pill'||pk.type==='qingxin'){
+    const dark=pk.type==='pill'?'#5c1a1a':'#14523c';
+    const body=pk.type==='pill'?'#c83232':'#3fa87a';
+    const lite=pk.type==='pill'?'#ff8a8a':'#8fe8c0';
+    pixBlob(x,ty,5,4.4,dark);
+    pixBlob(x,ty-1,4.2,3.6,body);
+    ctx.fillStyle=lite;ctx.fillRect(x-2,ty-4,2,2);
+  }else{
+    // 功法/秘术：一轴卷起的纸卷，轴头压境界色
+    const ac=pk.type==='mishu'
+      ?realmColor((MISHU_BY_ID[pk.mid]||{}).r||2)
+      :((GONGFA_ATTR.find(a=>a.key===(pk.gfid?gongfaAttr(pk.gfid):'jin'))||{color:'#c79bff'}).color);
+    const hw=8,hh=9;
+    ctx.fillStyle='rgba(0,0,0,0.42)';ctx.fillRect(x-hw-1,ty-hh+1,hw*2+2,hh*2);
+    ctx.fillStyle='#e2d2a2';ctx.fillRect(x-hw,ty-hh,hw*2,hh*2-2);
+    ctx.fillStyle='#f4ead0';ctx.fillRect(x-hw+1,ty-hh+1,hw*2-2,3);
+    ctx.fillStyle=ac;ctx.fillRect(x-hw,ty-hh,hw*2,2);
+    ctx.fillStyle='#8b6a3a';ctx.fillRect(x-hw-2,ty-hh-1,3,hh*2);ctx.fillRect(x+hw-1,ty-hh-1,3,hh*2);
+    ctx.fillStyle='#c9a355';ctx.fillRect(x-hw-2,ty-hh-1,3,1);ctx.fillRect(x+hw-1,ty-hh-1,3,1);
+  }
+  // 名字与价签
+  ctx.textAlign='center';ctx.textBaseline='alphabetic';
+  // 名字与价签下面先描一圈深色：地板是浅灰时，8 像素的小字不描边就糊成一片
+  ctx.lineWidth=3;ctx.lineJoin='round';
+  ctx.strokeStyle='rgba(14,10,18,0.82)';
+  ctx.font=font(8,true);
+  ctx.strokeText(pk.name,x,y-28);
+  ctx.fillStyle='rgba(255,214,120,0.96)';
+  ctx.fillText(pk.name,x,y-28);
+  ctx.font=font(8,false);
+  const priceTxt=pk.price+'灵石';
+  ctx.strokeText(priceTxt,x,y-19);
+  ctx.fillStyle=(g.lingshi||0)>=pk.price?'#a8e8ff':'#c8b2a0';
+  ctx.fillText(priceTxt,x,y-19);
+  ctx.textAlign='left';
+  if(pk.near)drawTextWorld((g.lingshi||0)>=pk.price?'按 E 购买':'灵石不足',x,y+15,'#e8e0c8',7);
+}
+
+// 把上面的图案画到离屏画布，做成道具栏用的小图标
+function makeArtIcon(w,h,k,drawFn){
+  const cv=document.createElement('canvas');
+  cv.width=w;cv.height=h;
+  const C=cv.getContext('2d');C.imageSmoothingEnabled=false;
+  C.setTransform(k,0,0,k,w/2,h/2);
+  drawFn(C);
+  const im=new Image();im.src=cv.toDataURL('image/png');
+  return im;
+}
+// 道具栏图标：灵力丹一颗；符箓按境界各做一张（绫边颜色不同，混在格子里也分得清）
+function initArtIcons(){
+  IMG.lingdan=makeArtIcon(40,40,3.2,(C)=>drawLingdanArt(0,0,1,{orbit:false,glow:false},C));
+  for(let r=0;r<JINGJIE.length;r++){
+    IMG['fulu'+r]=makeArtIcon(30,40,1.6,(C)=>drawFuluArt(0,0,1,realmColor(r),{sway:false},C));
+  }
+  // 最低金丹：境界不足的符也至少用金丹色，不会出现灰扑扑的一张
+  IMG.fulu=IMG['fulu2'];
+}
+
 function renderRun(g){
   const p=g.player;
   ctx.save();
@@ -6445,6 +6765,10 @@ function renderRun(g){
       drawMerchantArt(kp.x,kp.y);
       continue;
     }
+    // 设计器里给这间房摆过香炉或盆景，就照摆的位置画（装饰已是障碍表里的物件，
+    // 由 drawObstacle 负责），这里不再按种子随机撒
+    const designedDeco=(r.obstacles||[]).some(o=>o.designed&&(o.kind==='censer'||o.kind==='lingzhi'));
+    if(designedDeco)continue;
     if(seed%3===0){
       // 博山炉是落地物件，靠左墙摆在墙角；炉口那点丹火顺手照亮周围一圈
       const lx=r.x+42,ly=r.y+(r.h||CELL_H-WALL*2)-26;
@@ -6566,6 +6890,7 @@ function renderRun(g){
 
   for(const pk of g.pickups){
     if(!inView(pk.x-24,pk.y-40,48,56))continue;
+    if(pk.price){drawShopGood(g,pk);continue}   // 货台上的商品不跟着飘，单独画
     const bob=Math.sin(performance.now()/200+pk.x)*2;
     const key=pk.type==='jade'?'jade':pk.type==='wudao'?'wudao':pk.type==='mishu'?'gongfa':pk.type;
     const img=IMG[key];
@@ -6608,32 +6933,11 @@ function renderRun(g){
         ctx.lineTo(pk.x,pk.y+4+bob);ctx.lineTo(pk.x-3,pk.y+bob);
         ctx.closePath();ctx.fill();
       }else if(pk.type==='lingdan'){
-        // 灵力丹：一颗幽蓝丹丸，外罩一层淡淡灵光，和气血/清心丹一眼分得开
-        const cy=pk.y+bob;
-        const gl=ctx.createRadialGradient(pk.x,cy,1,pk.x,cy,11);
-        gl.addColorStop(0,'rgba(120,210,255,0.34)');
-        gl.addColorStop(1,'rgba(120,210,255,0)');
-        ctx.fillStyle=gl;ctx.beginPath();ctx.arc(pk.x,cy,11,0,Math.PI*2);ctx.fill();
-        ctx.fillStyle='#14384f';ctx.beginPath();ctx.arc(pk.x,cy,4.6,0,Math.PI*2);ctx.fill();
-        ctx.fillStyle='#3f9ad0';ctx.beginPath();ctx.arc(pk.x,cy-0.6,3.6,0,Math.PI*2);ctx.fill();
-        ctx.fillStyle='#d6f2ff';ctx.fillRect(pk.x-2,cy-2.6,1.8,1.8);
-        if(pk.near)drawTextWorld('灵力丹',pk.x,pk.y-13,'#9fdcf5',7);
+        drawLingdanArt(pk.x,pk.y+bob-2,1.15,{seed:pk.x});
+        if(pk.near)drawTextWorld('灵力丹',pk.x,pk.y-15,'#9fdcf5',7);
       }else if(pk.type==='fulu'){
-        // 符箓：一张黄纸，上下压阶位色的边，中间朱砂符胆
-        const col=mishuTier(pk.mid).color;
-        const hw=7,hh=18,ty=pk.y-hh+4+bob;
-        ctx.fillStyle='rgba(30,20,10,0.55)';
-        ctx.fillRect(pk.x-hw-1,ty-1,hw*2+2,hh+2);
-        ctx.fillStyle='#f6e8bc';
-        ctx.fillRect(pk.x-hw,ty,hw*2,hh);
-        ctx.fillStyle=col;
-        ctx.fillRect(pk.x-hw,ty,hw*2,2);
-        ctx.fillRect(pk.x-hw,ty+hh-2,hw*2,2);
-        ctx.fillStyle='#c84040';
-        ctx.fillRect(pk.x-3,ty+5,6,2);
-        ctx.fillRect(pk.x-1,ty+3,2,9);
-        ctx.fillRect(pk.x-4,ty+9,8,1);
-        if(pk.near)drawTextWorld(fuluName(pk),pk.x,pk.y-hh-6,col,7);
+        drawFuluArt(pk.x,pk.y+bob-4,1.05,realmColor(pk.r||2),{seed:pk.x});
+        if(pk.near)drawTextWorld(fuluName(pk),pk.x,pk.y-21,realmColor(pk.r||2),7);
       }else if(pk.type==='gongfa'||isMis){
         const ac=isMis?mishuTier(pk.mid):(GONGFA_ATTR.find(a=>a.key===(pk.gfid?gongfaAttr(pk.gfid):'jin'))||{color:'#c79bff'});
         const hw=8,hh=20,ty=pk.y-hh+4+bob;
@@ -6656,16 +6960,6 @@ function renderRun(g){
         ctx.fillStyle=cols[pk.type]||'#fff';
         ctx.fillRect(pk.x-2.5,pk.y-2.5+bob,5,5);
       }
-    }
-    // 商店商品：显示名称与价格，走近提示按 E 购买
-    if(pk.price){
-      ctx.fillStyle='rgba(255,212,90,0.85)';
-      ctx.font=font(8,true);ctx.textAlign='center';
-      ctx.fillText(pk.name,pk.x,pk.y-16+bob);
-      ctx.fillStyle=(g.lingshi||0)>=pk.price?'#a8e8ff':'#9a7a6a';
-      ctx.fillText(pk.price+'灵石',pk.x,pk.y-7+bob);
-      if(pk.near)drawTextWorld((g.lingshi||0)>=pk.price?'按 E 购买':'灵石不足',pk.x,pk.y+16,'#e8e0c8',7);
-      ctx.textAlign='left';
     }
   }
 

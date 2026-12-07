@@ -13,10 +13,14 @@
   .tools{width:250px}
   .board{width:1002px;max-width:100%}
   h2{font-size:14px;margin:0 0 10px;color:#5a4a2e;border-bottom:1px solid #e5dcc4;padding-bottom:6px}
-  .kind-btn{display:flex;align-items:center;gap:8px;width:100%;margin-bottom:6px;padding:7px 8px;border:2px solid #cfc4a6;background:#fff;border-radius:4px;cursor:pointer;text-align:left;font-size:13px}
+  .shape-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:6px 0 4px}
+.shape-cell{height:34px;border:2px solid #cfc4a6;border-radius:4px;background:#fff;cursor:pointer;font-size:12px;color:#a89c80}
+.shape-cell.on{border-color:#c8903a;background:#f4dcae;color:#5a4520;box-shadow:0 0 0 2px #f0d9a8 inset;font-weight:bold}
+.shape-cell:hover{background:#fff4d8}
+.kind-btn{display:flex;align-items:center;gap:8px;width:100%;margin-bottom:6px;padding:7px 8px;border:2px solid #cfc4a6;background:#fff;border-radius:4px;cursor:pointer;text-align:left;font-size:13px}
   .kind-btn:hover{background:#fff8e6}
   .kind-btn.on{border-color:#c8903a;background:#fff2d6;box-shadow:0 0 0 2px #f0d9a8 inset}
-  .swatch{width:20px;height:20px;border-radius:3px;border:1px solid #6a6252;flex:none}
+  .swatch{width:26px;height:26px;border-radius:3px;border:1px solid #6a6252;flex:none;image-rendering:pixelated;background:#5a5244}
   .kind-btn b{font-size:13px}
   .kind-btn small{color:#8a806c;font-size:11px;display:block}
   .row{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
@@ -61,6 +65,10 @@
       <button class="act" id="btnDel">删除</button>
     </div>
     <div class="saved" id="saved"></div>
+
+    <h2 style="margin-top:16px">房间形状（点格子拼）</h2>
+    <div class="shape-grid" id="shapeGrid"></div>
+    <div class="tip" style="margin-top:2px">点亮的格子合成一间房，必须连成一片；最多三格。<b>单格</b>是一屏一间，<b>两格</b>是长厅，<b>三格拐一下</b>就是 L 形房。改形状不会丢已摆好的东西，超出边界的会贴边。</div>
 
     <h2 style="margin-top:16px">第一步：选障碍</h2>
     <div id="kinds"></div>
@@ -129,18 +137,61 @@ const OBS_IMG_RAW={
 };
 const OBS_IMG={};
 for(const k in OBS_IMG_RAW){const im=new Image();im.src=OBS_IMG_RAW[k];OBS_IMG[k.replace("obs","").toLowerCase()]=im;}
-  var WALL=16, ROOM_W=568, ROOM_H=320, DOOR_GAP=64;
-  var INNER_W=ROOM_W-WALL*2, INNER_H=ROOM_H-WALL*2;
-  var SIZE={rock:[30,30],pillar:[20,60],urn:[24,26],fire:[24,30],web:[30,22],barrel:[26,26]};
+  var WALL=16, DOOR_GAP=64;
+  // 一格 = 游戏里的一屏（568×320）。房间可以由一到三格拼成，长厅与 L 形都是这么来的。
+  var GCELL_W=568, GCELL_H=320;
+  var ROOM_W=568, ROOM_H=320, INNER_W=536, INNER_H=288;   // 随当前设计的形状变化
+  var SIZE={rock:[30,30],pillar:[20,60],urn:[24,26],fire:[24,30],web:[30,22],barrel:[26,26],
+            censer:[30,34],lingzhi:[34,26],chest:[32,30],keeper:[42,44],goods:[26,18]};
   var INFO=[
-    {k:'rock',  n:'石块',   c:'#8a8070', d:'挡路，打不碎'},
-    {k:'pillar',n:'石柱',   c:'#9a9384', d:'挡路，打不碎'},
-    {k:'urn',   n:'陶罐',   c:'#c09352', d:'挡路，可打碎(2)'},
-    {k:'fire',  n:'妖火',   c:'#e86a2a', d:'不挡路，靠近灼伤'},
-    {k:'web',   n:'蛛网',   c:'#dcdcd2', d:'不挡路，减速'},
-    {k:'barrel',n:'火药桶', c:'#9a5a3a', d:'挡路，击碎爆炸'}
+    {k:'rock',  n:'石块',   c:'#8a8070', d:'挡路，打不碎', g:0},
+    {k:'pillar',n:'石柱',   c:'#9a9384', d:'挡路，打不碎', g:0},
+    {k:'urn',   n:'陶罐',   c:'#c09352', d:'挡路，可打碎(2)', g:0},
+    {k:'fire',  n:'妖火',   c:'#e86a2a', d:'不挡路，靠近灼伤', g:0},
+    {k:'web',   n:'蛛网',   c:'#dcdcd2', d:'不挡路，减速', g:0},
+    {k:'barrel',n:'火药桶', c:'#9a5a3a', d:'挡路，击碎爆炸', g:0},
+    {k:'censer',n:'博山炉', c:'#4d7359', d:'装饰 · 不挡路', g:1},
+    {k:'lingzhi',n:'灵芝盆',c:'#7f9c94', d:'装饰 · 不挡路', g:1},
+    {k:'chest', n:'宝匣',   c:'#b83a26', d:'丹房宝箱位 · 不挡路', g:2},
+    {k:'keeper',n:'货栈老板',c:'#26414a', d:'商店老板 · 挡路，打不碎', g:2},
+    {k:'goods', n:'商品位', c:'#c9a355', d:'商店货位 · 不挡路', g:2}
   ];
   var INFO_MAP={}; INFO.forEach(function(x){INFO_MAP[x.k]=x});
+  // 挡路的才需要"别堵住门口"的红色警示
+  var SOLID={rock:1,pillar:1,urn:1,barrel:1,keeper:1};
+
+  // ===== 房间形状 =====
+  // cells 存的是「第几格」，归一化到左上角为 (0,0)：单格就是 [{x:0,y:0}]，
+  // 横两格是 [{0,0},{1,0}]，L 形是 [{0,0},{1,0},{0,1}] 这种。
+  function normCells(cs){
+    if(!cs||!cs.length)return [{x:0,y:0}];
+    var minx=1e9,miny=1e9;
+    cs.forEach(function(c){if(c.x<minx)minx=c.x;if(c.y<miny)miny=c.y;});
+    var seen={},out=[];
+    cs.forEach(function(c){
+      var k=(c.x-minx)+','+(c.y-miny);
+      if(seen[k])return;seen[k]=1;
+      out.push({x:c.x-minx,y:c.y-miny});
+    });
+    out.sort(function(a,b){return (a.y-b.y)||(a.x-b.x)});
+    return out;
+  }
+  function curCells(){return designs[active].cells||[{x:0,y:0}]}
+  function hasCell(gx,gy){return curCells().some(function(c){return c.x===gx&&c.y===gy})}
+  // 形状一变，画布、可用范围、障碍贴边全部跟着重算
+  function applyShape(){
+    var cs=curCells(),mx=0,my=0;
+    cs.forEach(function(c){if(c.x>mx)mx=c.x;if(c.y>my)my=c.y;});
+    ROOM_W=(mx+1)*GCELL_W;ROOM_H=(my+1)*GCELL_H;
+    INNER_W=ROOM_W-WALL*2;INNER_H=ROOM_H-WALL*2;
+    cv.width=ROOM_W*2;cv.height=ROOM_H*2;
+    cv.style.width=Math.min(1002,Math.round(ROOM_W*1.7))+'px';
+    shell.forEach(function(o){
+      var sz=SIZE[o.kind]||[16,16];
+      o.x=Math.max(0,Math.min(INNER_W-sz[0],Math.round(o.x||0)));
+      o.y=Math.max(0,Math.min(INNER_H-sz[1],Math.round(o.y||0)));
+    });
+  }
 
   function defaultDoors(){return {up:true,down:true,left:true,right:true};}
   function fixDoors(d){if(!d.doors||typeof d.doors!=='object')d.doors=defaultDoors();return d;}
@@ -172,7 +223,7 @@ for(const k in OBS_IMG_RAW){const im=new Image();im.src=OBS_IMG_RAW[k];OBS_IMG[k
       if(!s)return;
       var o=JSON.parse(s);
       if(o&&Array.isArray(o.designs)&&o.designs.length){
-        designs=o.designs.filter(function(d){return d&&Array.isArray(d.obstacles);}).map(fixDoors);
+        designs=o.designs.filter(function(d){return d&&Array.isArray(d.obstacles);}).map(fixDoors).map(function(d){d.cells=normCells(d.cells);return d});
         // 旧存档的房间内区是 448 宽，现在加宽到 536：整体横向平移，保持原来的居中关系
         var oldW=o.roomW||480;
         if(oldW!==ROOM_W){
@@ -185,6 +236,7 @@ for(const k in OBS_IMG_RAW){const im=new Image();im.src=OBS_IMG_RAW[k];OBS_IMG[k
           });
         }
         if(!designs.length)designs=[{name:'布局1',obstacles:[],doors:defaultDoors()}];
+        designs.forEach(function(d){d.cells=normCells(d.cells)});   // 老存档没有 cells，按单格补
         active=Math.min(Math.max(0,o.active|0),designs.length-1);
         shell=designs[active].obstacles;
       }
@@ -276,7 +328,7 @@ for(const k in OBS_IMG_RAW){const im=new Image();im.src=OBS_IMG_RAW[k];OBS_IMG[k
   };
 
   function newDesign(){
-    designs.push({name:'布局'+(designs.length+1),obstacles:[],doors:defaultDoors()});
+    designs.push({name:'布局'+(designs.length+1),obstacles:[],doors:defaultDoors(),cells:[{x:0,y:0}]});
     active=designs.length-1;
     shell=designs[active].obstacles;
     history=[];save();refresh();
@@ -316,12 +368,15 @@ for(const k in OBS_IMG_RAW){const im=new Image();im.src=OBS_IMG_RAW[k];OBS_IMG[k
   function escapeName(s){return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\n/g,' ');}
   function exportAll(){
     var lines=['// 锁妖塔房间障碍布局（共 '+designs.length+' 套，一次性发给 AI）'];
+    lines.push('// cells 是房间形状：{x:0,y:0} 为一格，加 {x:1,y:0} 就是横两格长厅，再加 {x:0,y:1} 就是 L 形');
     lines.push('// x、y 为相对房间内部左上角（墙内）的偏移');
     lines.push('// 游戏内还原：makeObst(o.kind, r.x + o.x, r.y + o.y)');
     lines.push('const ROOM_LAYOUTS=[');
     designs.forEach(function(d){
       lines.push('  {');
       lines.push("    name:'"+escapeName(d.name)+"',");
+      var cc=normCells(d.cells);
+      lines.push('    cells:['+cc.map(function(c){return '{x:'+c.x+',y:'+c.y+'}'}).join(',')+'],');
       var dd=d.doors||defaultDoors();
       lines.push("    doors:{up:"+(dd.up?1:0)+",down:"+(dd.down?1:0)+",left:"+(dd.left?1:0)+",right:"+(dd.right?1:0)+"},");
       lines.push('    obst:[');
@@ -335,11 +390,18 @@ for(const k in OBS_IMG_RAW){const im=new Image();im.src=OBS_IMG_RAW[k];OBS_IMG[k
     return lines.join('\n');
   }
   function importAll(txt){
-    var name=null,obst=[],arr=[],sawName=false,doors=defaultDoors();
-    function flush(){if(name!==null){arr.push({name:name,obstacles:obst,doors:doors});doors=defaultDoors();}}
+    var name=null,obst=[],arr=[],sawName=false,doors=defaultDoors(),cells=[{x:0,y:0}];
+    function flush(){if(name!==null){arr.push({name:name,obstacles:obst,doors:doors,cells:normCells(cells)});doors=defaultDoors();cells=[{x:0,y:0}];}}
     txt.split(/\r?\n/).forEach(function(line){
       var nm=line.match(/name\s*:\s*'([^']*)'/);
       if(nm){flush();name=nm[1];obst=[];sawName=true;return;}
+      var cm=line.match(/cells\s*:\s*\[(.*?)\]/);
+      if(cm){
+        var cc=[],re2=/\{\s*x\s*:\s*(-?\d+)\s*,\s*y\s*:\s*(-?\d+)\s*\}/g,mm2;
+        while((mm2=re2.exec(cm[1]))!==null)cc.push({x:+mm2[1],y:+mm2[2]});
+        if(cc.length)cells=cc;
+        return;
+      }
       var dm=line.match(/doors\s*:\s*\{[^}]*up\s*:\s*(\d)[^}]*down\s*:\s*(\d)[^}]*left\s*:\s*(\d)[^}]*right\s*:\s*(\d)/);
       if(dm){doors={up:dm[1]==='1',down:dm[2]==='1',left:dm[3]==='1',right:dm[4]==='1'};return;}
       var ob=line.match(/kind\s*:\s*'(\w+)'\s*,\s*x\s*:\s*(-?\d+)\s*,\s*y\s*:\s*(-?\d+)/);
@@ -381,7 +443,7 @@ for(const k in OBS_IMG_RAW){const im=new Image();im.src=OBS_IMG_RAW[k];OBS_IMG[k
       try{
         var o=JSON.parse(text);
         if(o&&Array.isArray(o.designs)){
-          designs=o.designs.filter(function(d){return d&&Array.isArray(d.obstacles);}).map(fixDoors);
+          designs=o.designs.filter(function(d){return d&&Array.isArray(d.obstacles);}).map(fixDoors).map(function(d){d.cells=normCells(d.cells);return d});
           if(!designs.length)throw new Error('空');
           active=0;shell=designs[0].obstacles;history=[];save();refresh();
         }else{importAll(text);}
@@ -391,20 +453,99 @@ for(const k in OBS_IMG_RAW){const im=new Image();im.src=OBS_IMG_RAW[k];OBS_IMG[k
     this.value='';
   };
 
+  // 3×3 的形状格子：点亮即为本房所占的格，可拼出长厅与 L 形
+  function buildShapeGrid(){
+    var box=document.getElementById('shapeGrid');
+    if(!box)return;
+    box.innerHTML='';
+    var cs=curCells();
+    for(var gy=0;gy<3;gy++)for(var gx=0;gx<3;gx++){
+      (function(gx,gy){
+        var on=hasCell(gx,gy);
+        var b=document.createElement('button');
+        b.className='shape-cell'+(on?' on':'');
+        b.textContent=on?'■':'';
+        b.title=on?'再点一下取消这一格':'点一下把这一格并进来';
+        b.onclick=function(){toggleCell(gx,gy)};
+        box.appendChild(b);
+      })(gx,gy);
+    }
+  }
+  function toggleCell(gx,gy){
+    var cs=curCells().slice();
+    var i=-1;
+    for(var k=0;k<cs.length;k++)if(cs[k].x===gx&&cs[k].y===gy)i=k;
+    if(i>=0){
+      if(cs.length<=1){alert('至少要留一格。');return;}
+      cs.splice(i,1);
+      // 删掉之后必须还连成一片，否则会变成两间不相连的房
+      if(!connected(cs)){alert('删掉这格就断成两半了，换一格再删。');return;}
+    }else{
+      if(cs.length>=3){alert('最多三格：再多一屏就摆不下了。');return;}
+      var near=cs.some(function(c){return Math.abs(c.x-gx)+Math.abs(c.y-gy)===1});
+      if(!near){alert('新格子要和已有格子挨着。');return;}
+      cs.push({x:gx,y:gy});
+    }
+    designs[active].cells=normCells(cs);
+    history=[];
+    save();refresh();
+  }
+  // 四连通检查：形状必须是连成一片的
+  function connected(cs){
+    if(cs.length<=1)return true;
+    var set={},seen={},q=[cs[0]];
+    cs.forEach(function(c){set[c.x+','+c.y]=1});
+    seen[cs[0].x+','+cs[0].y]=1;
+    while(q.length){
+      var c=q.shift();
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){
+        var k=(c.x+d[0])+','+(c.y+d[1]);
+        if(set[k]&&!seen[k]){seen[k]=1;q.push({x:c.x+d[0],y:c.y+d[1]})}
+      });
+    }
+    return Object.keys(seen).length===cs.length;
+  }
+
   function buildKinds(){
     var box=document.getElementById('kinds');
     box.innerHTML='';
     INFO.forEach(function(it){
       var b=document.createElement('button');
       b.className='kind-btn'+(it.k===cur?' on':'');
-      b.innerHTML='<span class="swatch" style="background:'+it.c+'"></span><span><b>'+it.n+'</b><small>'+it.d+' · '+SIZE[it.k][0]+'×'+SIZE[it.k][1]+'</small></span>';
+      // 色块换成真实小预览：香炉、盆景、宝匣、老板一眼就能认出来
+      var sw=document.createElement('canvas');
+      sw.className='swatch';
+      sw.width=52;sw.height=52;
+      sw.dataset.kind=it.k;
+      var tx=document.createElement('span');
+      var nm=document.createElement('b');nm.textContent=it.n;
+      var ds=document.createElement('small');
+      ds.textContent=it.d+' · '+SIZE[it.k][0]+'×'+SIZE[it.k][1];
+      tx.appendChild(nm);tx.appendChild(ds);
+      b.appendChild(sw);b.appendChild(tx);
       b.onclick=function(){
         cur=it.k;
         Array.prototype.forEach.call(box.children,function(c){c.classList.remove('on');});
         b.classList.add('on');
       };
       box.appendChild(b);
+      paintSwatch(sw);
     });
+  }
+  // 面板里的小预览：把物件等比缩到 52×52 的画布里
+  function paintSwatch(c){
+    var it=INFO_MAP[c.dataset.kind];if(!it)return;
+    var s=SIZE[it.k];
+    var cc=c.getContext('2d');
+    cc.setTransform(1,0,0,1,0,0);
+    cc.clearRect(0,0,c.width,c.height);
+    cc.imageSmoothingEnabled=false;
+    var k=Math.min((c.width-6)/s[0],(c.height-6)/s[1]);
+    var w=Math.round(s[0]*k),h=Math.round(s[1]*k);
+    cc.save();
+    cc.translate(Math.round((c.width-w)/2),Math.round((c.height-h)/2));
+    paintObst(cc,it.k,0,0,w,h,it);
+    cc.restore();
   }
 
   // 判断障碍（内部坐标 x,y,w,h）是否挡住“有门方向”的进出通道。
@@ -460,6 +601,58 @@ for(const k in OBS_IMG_RAW){const im=new Image();im.src=OBS_IMG_RAW[k];OBS_IMG[k
       c.fillStyle='#5a341f';c.fillRect(x+3,y+2,w-6,h-4);
       c.fillStyle=it.c;c.fillRect(x+5,y+3,w-10,h-6);
       c.fillStyle='#d8b070';c.fillRect(x+3,y+6,w-6,3);c.fillRect(x+3,y+h-9,w-6,3);
+    }else if(kind==='censer'){
+      // 博山炉：三足、圆腹、三层仙山盖，顶上一缕青烟
+      c.fillStyle='rgba(0,0,0,0.25)';c.fillRect(x+4,y+h-4,w-8,3);
+      c.fillStyle='#4a3520';c.fillRect(x+w/2-8,y+h-8,3,5);c.fillRect(x+w/2+5,y+h-8,3,5);
+      c.fillStyle='#6b4a2b';c.fillRect(x+w/2-2,y+h-9,4,6);
+      c.fillStyle='#3f5f4c';c.fillRect(x+3,y+h-19,w-6,12);
+      c.fillStyle='#5c8a68';c.fillRect(x+4,y+h-19,w-8,3);
+      c.fillStyle='#4d7359';c.fillRect(x+5,y+h-24,w-10,6);
+      c.fillStyle='#6f9a7e';c.fillRect(x+6,y+h-24,w-12,2);
+      c.fillStyle='#5c8a68';c.fillRect(x+8,y+h-28,w-16,5);
+      c.fillStyle='#8fb89c';c.fillRect(x+9,y+h-28,w-18,1);
+      c.fillStyle='rgba(200,230,215,0.5)';c.fillRect(x+w/2-1,y+h-33,2,4);
+    }else if(kind==='lingzhi'){
+      // 灵芝盆：陶盆 + 两朵高低错落的灵芝
+      c.fillStyle='rgba(0,0,0,0.25)';c.fillRect(x+3,y+h-3,w-6,3);
+      c.fillStyle='#5d726b';c.fillRect(x+3,y+h-10,w-6,8);
+      c.fillStyle='#7f9c94';c.fillRect(x+2,y+h-12,w-4,3);
+      c.fillStyle='#a8c4bb';c.fillRect(x+3,y+h-12,w-6,1);
+      c.fillStyle='#f0e6cc';c.fillRect(x+9,y+h-20,2,9);c.fillRect(x+20,y+h-17,2,6);
+      c.fillStyle='#8f3a2c';c.fillRect(x+5,y+h-23,10,4);c.fillRect(x+17,y+h-20,10,4);
+      c.fillStyle='#e0b46a';c.fillRect(x+6,y+h-23,8,1);c.fillRect(x+18,y+h-20,8,1);
+    }else if(kind==='chest'){
+      // 朱漆描金宝匣
+      c.fillStyle='rgba(0,0,0,0.28)';c.fillRect(x+3,y+h-3,w-6,3);
+      c.fillStyle='#7d241a';c.fillRect(x+2,y+h-16,w-4,14);
+      c.fillStyle='#c94b34';c.fillRect(x+4,y+h-16,w-8,13);
+      c.fillStyle='#c9a355';c.fillRect(x+2,y+h-16,2,14);c.fillRect(x+w-4,y+h-16,2,14);
+      c.fillStyle='#b83a26';c.fillRect(x+1,y+h-22,w-2,7);
+      c.fillStyle='#e2684c';c.fillRect(x+3,y+h-22,w-6,2);
+      c.fillStyle='#c9a355';c.fillRect(x+1,y+h-16,w-2,1);
+      c.fillStyle='#e0bb6a';c.fillRect(x+w/2-4,y+h-21,8,1);
+      c.fillStyle='#d8e6dc';c.fillRect(x+w/2-3,y+h-14,6,5);
+    }else if(kind==='keeper'){
+      // 货栈老板：斗笠 + 青灰长袍 + 白须
+      c.fillStyle='rgba(0,0,0,0.28)';c.beginPath();c.ellipse(x+w/2,y+h-3,12,4,0,0,6.283);c.fill();
+      c.fillStyle='#26414a';c.fillRect(x+4,y+h-26,w-8,24);
+      c.fillStyle='#3d646f';c.fillRect(x+6,y+h-26,w-12,22);
+      c.fillStyle='#1b2f36';c.fillRect(x+4,y+h-26,3,24);c.fillRect(x+w-7,y+h-26,3,24);
+      c.fillStyle='#9a6a3a';c.fillRect(x+5,y+h-15,w-10,3);
+      c.fillStyle='#dcae86';c.fillRect(x+12,y+h-36,9,9);
+      c.fillStyle='#f0f0e8';c.fillRect(x+13,y+h-30,7,4);
+      c.fillStyle='#d9c088';c.beginPath();
+      c.moveTo(x+6,y+h-35);c.lineTo(x+w/2,y+h-42);c.lineTo(x+w-6,y+h-35);c.closePath();c.fill();
+      c.fillStyle='#b89a62';c.fillRect(x+6,y+h-36,w-12,2);
+      c.fillStyle='#5a4023';c.fillRect(x+w-5,y+h-42,2,h-14);
+      c.fillStyle='#c9a355';c.fillRect(x+w-8,y+h-44,10,9);
+    }else if(kind==='goods'){
+      // 商品位：一张木托盘，上面摆一颗丹
+      c.fillStyle='rgba(0,0,0,0.25)';c.beginPath();c.ellipse(x+w/2,y+h-3,w/2-1,4,0,0,6.283);c.fill();
+      c.fillStyle='#5d3f24';c.beginPath();c.ellipse(x+w/2,y+h-5,w/2-1,4,0,0,6.283);c.fill();
+      c.fillStyle='#c83232';c.fillRect(x+w/2-4,y+h-12,8,7);
+      c.fillStyle='#ff8a8a';c.fillRect(x+w/2-3,y+h-11,3,2);
     }else{
       c.fillStyle='#4e4a40';c.fillRect(x+2,y+4,w-4,h-5);
       c.fillStyle=it.c;c.fillRect(x+2,y+2,w-4,h-6);
@@ -469,7 +662,7 @@ for(const k in OBS_IMG_RAW){const im=new Image();im.src=OBS_IMG_RAW[k];OBS_IMG[k
   function drawObst(o,sel){
     var s=SIZE[o.kind],x=o.x+WALL,y=o.y+WALL,w=s[0],h=s[1];
     paintObst(ctx,o.kind,x,y,w,h,INFO_MAP[o.kind]);
-    if(inCorridor(x-WALL,y-WALL,w,h)){
+    if(SOLID[o.kind]&&inCorridor(x-WALL,y-WALL,w,h)){
       ctx.strokeStyle='#e04838';ctx.lineWidth=2;ctx.strokeRect(x-1,y-1,w+2,h+2);
     }
     if(sel){
@@ -504,33 +697,112 @@ for(const k in OBS_IMG_RAW){const im=new Image();im.src=OBS_IMG_RAW[k];OBS_IMG[k
       cc.clearRect(0,0,c.width,c.height);
       paintObst(cc,it.k,4,4,s[0],s[1],it);
     });
+    // 素材是后加载的，面板上的小预览等图到位了再重画一遍
+    Array.prototype.forEach.call(document.querySelectorAll('#kinds canvas'),paintSwatch);
+  }
+  // 每格四边：有没有同房的邻格（有邻格的那条边是过道，不该有墙）
+  function neighbor(c,dx,dy){return hasCell(c.x+dx,c.y+dy)}
+  // 某一面开门的格子：取离包围盒该边中点最近的那一格，多格房也只会开一个门
+  function doorCell(side){
+    var cs=curCells(),best=null,bd=1e9;
+    cs.forEach(function(c){
+      var top=!neighbor(c,0,-1),bottom=!neighbor(c,0,1),left=!neighbor(c,-1,0),right=!neighbor(c,1,0);
+      var ok=(side==='up'&&top)||(side==='down'&&bottom)||(side==='left'&&left)||(side==='right'&&right);
+      if(!ok)return;
+      var cx=c.x*GCELL_W+GCELL_W/2, cy=c.y*GCELL_H+GCELL_H/2;
+      var d=(side==='up'||side==='down')?Math.abs(cx-ROOM_W/2):Math.abs(cy-ROOM_H/2);
+      if(d<bd){bd=d;best=c}
+    });
+    return best;
   }
   function draw(){
     ctx.setTransform(2,0,0,2,0,0);
-    ctx.fillStyle='#3a3328';ctx.fillRect(0,0,ROOM_W,ROOM_H);
-    ctx.fillStyle='#5a5244';ctx.fillRect(WALL,WALL,INNER_W,INNER_H);
-    for(var gy=WALL;gy<ROOM_H-WALL;gy+=16)for(var gx=WALL;gx<ROOM_W-WALL;gx+=16){
-      if(((gx-WALL)/16+(gy-WALL)/16)%2===0){ctx.fillStyle='rgba(255,255,255,0.025)';ctx.fillRect(gx,gy,16,16);}
+    ctx.imageSmoothingEnabled=false;
+    var cs=curCells(),dr=curDoors();
+    ctx.fillStyle='#141117';ctx.fillRect(0,0,ROOM_W,ROOM_H);
+
+    // 包围盒里不属于本房的格子（L 形的缺口）：画成墙外的暗地，提醒这里没地板
+    for(var gy=0;gy*GCELL_H<ROOM_H;gy++)for(var gx=0;gx*GCELL_W<ROOM_W;gx++){
+      if(hasCell(gx,gy))continue;
+      var qx=gx*GCELL_W,qy=gy*GCELL_H;
+      ctx.fillStyle='#2a2530';ctx.fillRect(qx,qy,GCELL_W,GCELL_H);
+      ctx.strokeStyle='rgba(150,140,170,0.07)';ctx.lineWidth=1;
+      for(var k=-GCELL_H;k<GCELL_W;k+=22){
+        ctx.beginPath();ctx.moveTo(qx+k,qy);ctx.lineTo(qx+k+GCELL_H,qy+GCELL_H);ctx.stroke();
+      }
+      ctx.fillStyle='rgba(200,192,220,0.30)';
+      ctx.font='bold 13px "Microsoft YaHei",sans-serif';ctx.textAlign='center';
+      ctx.fillText('非本房',qx+GCELL_W/2,qy+GCELL_H/2);
+      ctx.textAlign='left';
     }
-    ctx.fillStyle='#7a705e';
-    ctx.fillRect(0,0,ROOM_W,WALL);ctx.fillRect(0,ROOM_H-WALL,ROOM_W,WALL);
-    ctx.fillRect(0,0,WALL,ROOM_H);ctx.fillRect(ROOM_W-WALL,0,WALL,ROOM_H);
-    var dz=DOOR_GAP,dr=curDoors();
-    ctx.fillStyle='#2a2620'; // 门洞底色（打断墙体的缺口）
-    if(dr.up)ctx.fillRect((ROOM_W-dz)/2,0,dz,WALL);
-    if(dr.down)ctx.fillRect((ROOM_W-dz)/2,ROOM_H-WALL,dz,WALL);
-    if(dr.left)ctx.fillRect(0,(ROOM_H-dz)/2,WALL,dz);
-    if(dr.right)ctx.fillRect(ROOM_W-WALL,(ROOM_H-dz)/2,WALL,dz);
+
+    // 地板：每格一块，相邻格之间补过道，走起来是连着的
+    cs.forEach(function(c){
+      var x=c.x*GCELL_W+WALL,y=c.y*GCELL_H+WALL,w=GCELL_W-WALL*2,h=GCELL_H-WALL*2;
+      ctx.fillStyle='#5a5244';ctx.fillRect(x,y,w,h);
+      ctx.fillStyle='rgba(255,255,255,0.022)';
+      for(var sy=y;sy<y+h;sy+=16)for(var sx=x;sx<x+w;sx+=16){
+        if((((sx-x)/16)+((sy-y)/16))%2===0)ctx.fillRect(sx,sy,16,16);
+      }
+      if(neighbor(c,1,0)){ctx.fillStyle='#5a5244';ctx.fillRect(x+w,y,WALL*2,h)}
+      if(neighbor(c,-1,0)){ctx.fillStyle='#5a5244';ctx.fillRect(x-WALL*2,y,WALL*2,h)}
+      if(neighbor(c,0,1)){ctx.fillStyle='#5a5244';ctx.fillRect(x,y+h,w,WALL*2)}
+      if(neighbor(c,0,-1)){ctx.fillStyle='#5a5244';ctx.fillRect(x,y-WALL*2,w,WALL*2)}
+    });
+
+    // 墙：没有邻格的那条边才是墙（房间轮廓），厚度 WALL，外沿暗、内沿亮
+    function wallBand(x,y,w,h){
+      // 外沿压暗、墙面中灰、内沿提亮，缩到屏幕上也看得出这是一道墙
+      ctx.fillStyle='#8b8170';ctx.fillRect(x,y,w,h);
+      ctx.fillStyle='#9d927d';
+      if(w>h){ctx.fillRect(x,y+2,w,h-3);}else{ctx.fillRect(x+2,y,w-3,h);}
+      ctx.fillStyle='#b8ac93';
+      if(w>h){ctx.fillRect(x,y+h-2,w,2);}else{ctx.fillRect(x+w-2,y,2,h);}
+      ctx.fillStyle='#5a5244';
+      if(w>h){ctx.fillRect(x,y,w,2);}else{ctx.fillRect(x,y,2,h);}
+      // 砖缝
+      ctx.fillStyle='rgba(60,52,40,0.25)';
+      if(w>h){for(var bx=x+22;bx<x+w-10;bx+=38)ctx.fillRect(bx,y+2,1,h-4)}
+      else{for(var by=y+22;by<y+h-10;by+=38)ctx.fillRect(x+2,by,w-4,1)}
+    }
+    cs.forEach(function(c){
+      var x=c.x*GCELL_W,y=c.y*GCELL_H;
+      if(!neighbor(c,0,-1))wallBand(x,y,GCELL_W,WALL);
+      if(!neighbor(c,0,1))wallBand(x,y+GCELL_H-WALL,GCELL_W,WALL);
+      if(!neighbor(c,-1,0))wallBand(x,y,WALL,GCELL_H);
+      if(!neighbor(c,1,0))wallBand(x+GCELL_W-WALL,y,WALL,GCELL_H);
+    });
+
+    // 门洞：只开在离包围盒该边中点最近的那一格上
+    var dz=DOOR_GAP;
+    [['up',dr.up],['down',dr.down],['left',dr.left],['right',dr.right]].forEach(function(pv){
+      var side=pv[0];if(!pv[1])return;
+      var c=doorCell(side);if(!c)return;
+      var x=c.x*GCELL_W,y=c.y*GCELL_H;
+      ctx.fillStyle='#3f382c';
+      if(side==='up')ctx.fillRect(x+(GCELL_W-dz)/2,y,dz,WALL);
+      if(side==='down')ctx.fillRect(x+(GCELL_W-dz)/2,y+GCELL_H-WALL,dz,WALL);
+      if(side==='left')ctx.fillRect(x,y+(GCELL_H-dz)/2,WALL,dz);
+      if(side==='right')ctx.fillRect(x+GCELL_W-WALL,y+(GCELL_H-dz)/2,WALL,dz);
+    });
+
+    // 通道与四象限参考线
     if(document.getElementById('showGuide').checked){
-      var vx0=WALL+INNER_W/2-32,vy0=WALL+INNER_H/2-32;
-      ctx.fillStyle='rgba(240,210,120,0.13)';
-      if(dr.up||dr.down)ctx.fillRect(vx0,WALL,64,INNER_H); // 纵向通道
-      if(dr.left||dr.right)ctx.fillRect(WALL,vy0,INNER_W,64); // 横向通道
-      ctx.strokeStyle='rgba(240,210,120,0.5)';ctx.lineWidth=1;ctx.setLineDash([6,5]);
-      ctx.beginPath();
-      if(dr.up||dr.down){ctx.moveTo(ROOM_W/2,WALL);ctx.lineTo(ROOM_W/2,ROOM_H-WALL);}
-      if(dr.left||dr.right){ctx.moveTo(WALL,ROOM_H/2);ctx.lineTo(ROOM_W-WALL,ROOM_H/2);}
-      ctx.stroke();ctx.setLineDash([]);
+      cs.forEach(function(c){
+        var x=c.x*GCELL_W,y=c.y*GCELL_H;
+        var vx=x+WALL+(GCELL_W-WALL*2)/2-32, vy=y+WALL+(GCELL_H-WALL*2)/2-32;
+        ctx.fillStyle='rgba(240,210,120,0.12)';
+        if(dr.up&&c===doorCell('up'))ctx.fillRect(vx,y,WALL+64,WALL+120);
+        if(dr.down&&c===doorCell('down'))ctx.fillRect(vx,y+GCELL_H-WALL-120,WALL+64,WALL+120);
+        if(dr.left&&c===doorCell('left'))ctx.fillRect(x,vy,WALL+120,WALL+64);
+        if(dr.right&&c===doorCell('right'))ctx.fillRect(x+GCELL_W-WALL-120,vy,WALL+120,WALL+64);
+        // 格心的十字虚线，方便对称摆放
+        ctx.strokeStyle='rgba(240,210,120,0.28)';ctx.lineWidth=1;ctx.setLineDash([5,5]);
+        ctx.beginPath();
+        ctx.moveTo(x+GCELL_W/2,y+WALL);ctx.lineTo(x+GCELL_W/2,y+GCELL_H-WALL);
+        ctx.moveTo(x+WALL,y+GCELL_H/2);ctx.lineTo(x+GCELL_W-WALL,y+GCELL_H/2);
+        ctx.stroke();ctx.setLineDash([]);
+      });
     }
     var hi=drag?drag.i:-1;
     shell.forEach(function(o,i){drawObst(o,i===hi);});
@@ -553,10 +825,18 @@ for(const k in OBS_IMG_RAW){const im=new Image();im.src=OBS_IMG_RAW[k];OBS_IMG[k
   });
 
   function refresh(){
+    applyShape();
     draw();
     syncDoorBoxes();
     buildDesigns();
-    document.getElementById('boardTitle').textContent='房间画布 · '+designs[active].name+'（'+ROOM_W+' × '+ROOM_H+'，四周是墙，四个缺口是门）';
+    buildShapeGrid();
+    var nc=curCells().length;
+    var wc=Math.max.apply(null,curCells().map(function(c){return c.x}))+1;
+    var hc=Math.max.apply(null,curCells().map(function(c){return c.y}))+1;
+    var shapeName=nc===1?'单格'
+      :(nc===2?(wc>hc?'横长厅':'竖长厅')
+      :(wc===2&&hc===2?'L 形':(wc>hc?'横三格':'竖三格')));
+    document.getElementById('boardTitle').textContent='房间画布 · '+designs[active].name+'（'+nc+' 格 / '+shapeName+'，'+ROOM_W+' × '+ROOM_H+'，四周是墙，缺口是门）';
     var cnt={};shell.forEach(function(o){cnt[o.kind]=(cnt[o.kind]||0)+1;});
     var parts=INFO.filter(function(it){return cnt[it.k];}).map(function(it){return it.n+'×'+cnt[it.k];});
     document.getElementById('stat').textContent='当前这套共 '+shell.length+' 个障碍'+(parts.length?'：'+parts.join('，'):'');
