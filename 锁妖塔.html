@@ -406,6 +406,16 @@ function boomPalette(c){
 // 爆炸的"火团"不是一整块实心圆饼，而是一大把互相叠着的圆粒：
 // 越靠近中心越亮（白 → 亮黄 → 橙 → 暗红），整体往外撑开后再一起淡掉，
 // 圆粒之间留有空隙，所以轮廓是毛糙的、有厚度的，这就是以撒那种爆炸的质感。
+// 同屏特效应保留的最大条数（爆炸、飘字、粒子都算一条），超了丢最老的
+const MAX_FX=240;
+// 同屏敌弹上限，超过就丢最老的
+const MAX_EBULLETS=420;
+// 统一的屏幕震动入口：同时只保留最强的那一次，别让几次震动叠成马赛克
+function addShake(g,amp,dur){
+  if(!g)return;
+  amp=amp||2;dur=dur||0.22;
+  if(!(g.shakeT>0)||(g.shakeAmp||0)<amp){g.shakeT=dur;g.shakeDur=dur;g.shakeAmp=amp}
+}
 function addExplosion(g,x,y,r,color,opt){
   opt=opt||{};
   const R=Math.max(16,r);
@@ -448,8 +458,7 @@ function addExplosion(g,x,y,r,color,opt){
   if(!opt.noKnock)blastKnock(g,x,y,R);
   if(!opt.noBlast&&R>=40)blastObstacles(g,x,y,R);
   // 屏幕震动：半径越大晃得越明显，取最强的那个
-  const amp=clamp(R/15,1.2,6.5);
-  if(!(g.shakeT>0)||(g.shakeAmp||0)<amp){g.shakeT=0.24;g.shakeDur=0.24;g.shakeAmp=amp}
+  addShake(g,clamp(R/15,1.2,6.5),0.24);
   if(!opt.quiet)sndBoom(R/58);
   return f;
 }
@@ -1269,19 +1278,42 @@ loadMeta();
 loadImages();
 
 let audioCtx=null;
+// 音效总线：所有声音先汇到这一个节点，静音/调音量只动它一个，不必改每处发声
+let audioBus=null;
+function audioOut(){
+  if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  if(!audioBus){
+    audioBus=audioCtx.createGain();
+    audioBus.gain.value=(meta&&meta.sfx===false)?0:1;
+    audioBus.connect(audioCtx.destination);
+  }
+  return audioBus;
+}
+function sfxOn(){return !meta||meta.sfx!==false}
+function toggleSfx(){
+  const on=sfxOn();
+  meta.sfx=!on;
+  saveMeta();
+  if(audioBus)audioBus.gain.value=meta.sfx?1:0;
+  // 关掉时也给一记"咔"，确认操作生效；静音后这声也会听不见，所以先开再看
+  if(meta.sfx)beep(760,0.09,'triangle',0.06);
+}
 function beep(freq,dur,type,vol){
   try{
     if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    // 浏览器要求先有用户操作，音频上下文才能出声
+    if(audioCtx.state==='suspended')audioCtx.resume();
     const o=audioCtx.createOscillator(),g=audioCtx.createGain();
     o.type=type||'square';o.frequency.value=freq;
     g.gain.setValueAtTime(vol||0.08,audioCtx.currentTime);
     g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+dur);
-    o.connect(g);g.connect(audioCtx.destination);
+    o.connect(g);g.connect(audioOut());
     o.start();o.stop(audioCtx.currentTime+dur);
   }catch(e){}
 }
-const sndShoot=()=>beep(880,0.07,'square',0.04);
-const sndHit=()=>beep(220,0.1,'sawtooth',0.06);
+// 连射与连击时音高略微浮动，一串打下来不会像机器在敲同一个音
+const sndShoot=()=>beep(868+Math.random()*44,0.07,'square',0.04);
+const sndHit=()=>beep(204+Math.random()*52,0.1,'sawtooth',0.06);
 const sndPick=()=>beep(1200,0.12,'sine',0.07);
 const sndHurt=()=>beep(140,0.25,'sawtooth',0.1);
 const sndDoor=()=>beep(520,0.2,'triangle',0.08);
@@ -1310,7 +1342,7 @@ function sndBoom(scale){
     gn.gain.setValueAtTime(0.0001,t0);
     gn.gain.exponentialRampToValueAtTime(0.20*s,t0+0.012);
     gn.gain.exponentialRampToValueAtTime(0.0008,t0+0.42);
-    src.connect(lp);lp.connect(gn);gn.connect(audioCtx.destination);
+    src.connect(lp);lp.connect(gn);gn.connect(audioOut());
     src.start(t0);src.stop(t0+0.46);
     // 低频闷响：从高一点迅速坠下去，才有"炸开"的重量
     const o=audioCtx.createOscillator(),g2=audioCtx.createGain();
@@ -1319,13 +1351,15 @@ function sndBoom(scale){
     o.frequency.exponentialRampToValueAtTime(40,t0+0.28);
     g2.gain.setValueAtTime(0.22*s,t0);
     g2.gain.exponentialRampToValueAtTime(0.0008,t0+0.32);
-    o.connect(g2);g2.connect(audioCtx.destination);
+    o.connect(g2);g2.connect(audioOut());
     o.start(t0);o.stop(t0+0.34);
   }catch(e){}
 }
 
 const keys={};
 addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;keys[e.code]=true;
+  // 音效开关：哪个界面都认这个键，夜里玩或者不方便出声时随手关掉
+  if(e.key.toLowerCase()==='v'&&!e.repeat){toggleSfx();e.preventDefault();return}
   if(e.key==='Tab')e.preventDefault();
   if(e.key==='Escape'&&scene==='run'){
     // 修成介绍卡与图鉴先吃掉 ESC
@@ -3320,6 +3354,9 @@ function damagePlayer(g,d,src){
   if(hasM(p,'kurong'))addPBuf(p,'kurong',3);
   p.hp-=d;p.inv=0.7;p.flash=0.3;
   sndHurt();
+  // 挨打：轻微震屏 + 一记更长的顿帧，让人立刻知道"这一下是我挨的"
+  addShake(g,clamp(2.4+10*(d/Math.max(1,p.hpMax)),2.4,5.2),0.26);
+  g.hitStop=Math.max(g.hitStop||0,0.06);
   g.fx.push({type:'ring',x:p.x,y:p.y,r:2,max:22,color:'#ff5544',t:0.3});
   if(p.hp<=0){
     // 涅槃：每层限一次，致命伤改为保留 10% 气血并无敌 1.5 秒
@@ -3346,6 +3383,14 @@ function addZone(g,z){
 function damageEnemy(g,e,d){
   // 蚀骨咒、咒杀：受击加成
   e.hp-=d*enemyDmgTaken(e);e.flash=0.12;
+  // 顿帧：普通的连续命中要限流（不然射速一高就一直在慢动作里），
+  // 一发打掉两成血以上、或打在守将身上，每一下都给足的重量
+  const heavy=(d>=e.hpMax*0.2)||e.boss;
+  const now=g.time||0;
+  if(heavy||now-(g.hitStopAt||-9)>0.12){
+    g.hitStop=Math.max(g.hitStop||0,heavy?0.05:0.032);
+    g.hitStopAt=now;
+  }
   // 挨打立刻醒，不给前摇；附近的怪也被惊动
   if(!e.awake){e.awake=true;e.warnT=0}
   alertRoom(g,e.x,e.y,150,0.2);
@@ -3364,6 +3409,8 @@ function damageEnemy(g,e,d){
 
 function killEnemy(g,e){
   g.fx.push({type:'burst',x:e.x,y:e.y,t:0.4,color:e.color,n:8});
+  // 击杀再补一记顿帧：清掉一只的"切掉感"比普通命中更重
+  g.hitStop=Math.max(g.hitStop||0,e.boss?0.12:0.05);
   beep(180,0.2,'sawtooth',0.07);
   const wk=g.week;
   // 木属性功法与木系被动：杀小怪回血（Boss不触发）
@@ -4599,6 +4646,17 @@ function applyTerrain(g,dt){
 }
 
 function updateRun(g,dt){
+  // 命中顿帧：刀砍进肉里、或者自己被拍中时，把时间攥住几十毫秒。
+  // 只是把 dt 按比例缩慢，不跳过逻辑，输入不会被吞；上限 55 毫秒，绝不会看着像卡顿。
+  if(g.hitStop>0){
+    g.hitStop=Math.max(0,g.hitStop-dt);
+    dt*=0.12;
+  }
+  // 特效兜底：后期连锁爆炸加火焰能堆到几百条，超过上限先丢最老的，
+  // 保证渲染开销有个天花板，堆料堆到掉帧的情况不会发生
+  if(g.fx.length>MAX_FX)g.fx.splice(0,g.fx.length-MAX_FX);
+  // 敌弹同理：极端情况下（守将连发＋多只妖同时出手）也不至于堆成一片
+  if(g.ebullets.length>MAX_EBULLETS)g.ebullets.splice(0,g.ebullets.length-MAX_EBULLETS);
   // 修成介绍卡与秘术图鉴优先接管，二者都不推进战斗
   if(g.intro){updateIntro(g,dt);return}
   if(g.mbook){updateMbook(g,dt);return}
@@ -5093,6 +5151,10 @@ function updateRun(g,dt){
         // 贯锋：每穿透一人，后续伤害更高
         if(hasM(p,'guanfeng'))dmg*=1+0.12*mishuK(g)*(b.pierced||0);
         damageEnemy(g,e,dmg);
+        // 命中的瞬间：小火花 + 一点后仰。怪被法球推着退半步，配合闪白和顿帧，
+        // 打上去才有"砍到了"的感觉；守将体型太沉，推不动
+        g.fx.push({type:'burst',x:b.x,y:b.y,t:0.18,color:'#fff2c8',n:3});
+        if(!e.dead&&!e.boss)knockEnemy(g,e,Math.atan2(e.y-b.y,e.x-b.x),5+Math.min(7,dmg*0.03));
         // 附带的灼烧、减速、水爆
         if(!e.dead){
           if(b.burnT){e.burnT=Math.max(e.burnT||0,b.burnT);e.burnD=Math.max(e.burnD||0,pAtk(g)*0.1*(1+((p.gflags&&p.gflags.burnMul)||0)))}
@@ -5528,6 +5590,7 @@ function render(dt){
     ctx.fillRect(0,0,VW,VH);
     drawTextCenter('暂 停',VH/2-22,'#e8c860',20);
     drawTextCenter('按 ESC 继续 · 按 S 存档 · 按 Q 放弃本局',VH/2+4,'#b8b0a0',9);
+    drawTextCenter('按 V 音效：'+(sfxOn()?'开':'关'),VH/2+20,'#8e8878',8);
   }
 }
 
@@ -6199,6 +6262,21 @@ function vignetteImg(){
   gr.addColorStop(1,'rgba(0,0,0,0.44)');
   x.fillStyle=gr;x.fillRect(0,0,w,h);
   VIG_IMG=c;
+  return c;
+}
+
+let REDVIG_IMG=null;
+function redVignetteImg(){
+  if(REDVIG_IMG)return REDVIG_IMG;
+  const w=160,h=90,c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d');
+  const gr=x.createRadialGradient(w/2,h/2,Math.min(w,h)*0.24,w/2,h/2,Math.max(w,h)*0.60);
+  gr.addColorStop(0,'rgba(255,40,30,0)');
+  gr.addColorStop(0.45,'rgba(206,28,22,0.12)');
+  gr.addColorStop(0.74,'rgba(226,32,24,0.30)');
+  gr.addColorStop(1,'rgba(255,58,42,0.96)');
+  x.fillStyle=gr;x.fillRect(0,0,w,h);
+  REDVIG_IMG=c;
   return c;
 }
 
@@ -7114,6 +7192,19 @@ function renderRun(g){
 
   ctx.restore();
 
+  // 低血红晕：气血掉到三成以下，画面四边随心跳脉动，不用盯数字也知道该跑了。
+  // 画在场景之上、HUD 之下，不挡血条和道具栏
+  const hpR=clamp(p.hp/p.hpMax,0,1);
+  if(hpR<0.32&&!p.dead){
+    const k=1-hpR/0.32;
+    // 心跳式脉动：谷底也不完全消失，否则截图或快速一瞥容易看不出
+    const beat=0.72+0.28*Math.sin(performance.now()/230);
+    ctx.save();
+    ctx.globalAlpha=(0.50+0.42*k)*beat;
+    ctx.drawImage(redVignetteImg(),0,0,VW,VH);
+    ctx.restore();
+  }
+
   if(g.bossIntro){
     const k=g.bossIntro.t;
     const big=BIG_BOSS_FLOORS.includes(g.floor);
@@ -7189,7 +7280,8 @@ function renderRun(g){
       ['境界','每境分三期，三期合计抵一次晋升'],
       ['邪修','杀怪升修为但降理智，归零即死'],
       ['ESC','暂停或继续；暂停时按 Q 放弃本局'],
-      ['小地图','橙=有妖 · 白=已清 · 淡=未去过 · 金=楼梯'],
+      ['V','开关音效（关掉后全场静音，设置会记住）'],
+      ['小地图','橙=有妖 · 白=已清 · 淡=未去过 · 金=楼梯 · 金块=货栈 · 紫块=丹房'],
       ['道具栏','6格；丹药每格9个，符箓一张一格'],
       ['关于','点击任意处关闭，游戏继续']
     ];
@@ -7314,6 +7406,21 @@ function renderMinimap(g){
       const bl=(0.6+Math.sin(performance.now()/160)*0.4).toFixed(2);
       paint(r,'rgba(230,60,50,'+bl+')',null);
     }else paint(r,r.cleared?'#e8e2d2':'#d9a53a',null);
+  }
+  // 特殊房间在图上标个小色块：逛圈找货栈、找丹房时不用一间间推门进去看
+  const RMARK={shop:'#e8c860',treasure:'#c79bff',sacrifice:'#e0503a',challenge:'#6fd8c8',empty:'#8fd0a0'};
+  for(const r of revArr){
+    if(!r.visited||!r.roomType)continue;
+    const col=RMARK[r.roomType.id];
+    if(!col)continue;
+    const cs2=cellsOf(r);
+    let ax=0,ay=0;
+    for(const q of cs2){ax+=q.x;ay+=q.y}
+    const mx=X((ax/cs2.length)*CELL_W+CELL_W/2),my=Y((ay/cs2.length)*CELL_H+CELL_H/2);
+    mctx.fillStyle='rgba(8,7,12,0.8)';
+    mctx.fillRect(mx-4,my-4,8,8);
+    mctx.fillStyle=col;
+    mctx.fillRect(mx-3,my-3,6,6);
   }
   if(g.curRoom&&g.curRoom.visited){
     for(const c of cellsOf(g.curRoom)){
