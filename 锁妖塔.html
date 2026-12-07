@@ -8,12 +8,12 @@ html,body{margin:0;padding:0;background:#0a0a12;height:100%;overflow:hidden}
 #wrap{display:flex;align-items:center;justify-content:center;height:100vh}
 #gameBox{display:flex;flex-direction:column;flex:none}
 canvas{image-rendering:pixelated;image-rendering:crisp-edges;background:#0a0a12;cursor:crosshair;display:block;flex:none}
-#hudTop{display:none;flex:none;width:960px;box-sizing:border-box;background:linear-gradient(180deg,#1a1624 0%,#100d17 100%);border:2px solid #6f5f42;padding:6px 14px;font:15px "Microsoft YaHei","PingFang SC",sans-serif;color:#e8e0c8;user-select:none;align-items:center;justify-content:space-between;box-shadow:0 3px 14px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,224,160,.07)}
+#hudTop{display:none;flex:none;width:960px;box-sizing:border-box;background:linear-gradient(180deg,#1a1624 0%,#100d17 100%);border:2px solid #6f5f42;padding:6px 14px;font:14px "Microsoft YaHei","PingFang SC",sans-serif;color:#e8e0c8;user-select:none;align-items:center;justify-content:space-between;box-shadow:0 3px 14px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,224,160,.07)}
 #hudInfo{flex:1;min-width:0}
 #minimap{width:128px;height:64px;flex:none;margin-left:14px;background:#0b0a10;border:2px solid #6f5f42;box-sizing:border-box;image-rendering:pixelated;box-shadow:inset 0 0 0 1px #181320}
 .hudLine{display:flex;align-items:center;height:25px;white-space:nowrap}
 .hudLine:first-child{gap:0}
-.hudLine:last-child{gap:15px;margin-top:2px}
+.hudLine:last-child{gap:12px;margin-top:2px}
 .hudLine:first-child>*{margin-left:14px}
 .hudLine:first-child>*:first-child{margin-left:0}
 .hudLine:first-child>.cJade,.hudLine:first-child>.cPlain{border-left:1px solid #3b3247;padding-left:14px}
@@ -24,6 +24,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;background:#0a0a12;
 .hudLine:last-child>span b.cHp{color:#f0b8a2}
 .hpbar{display:inline-block;position:relative;background:#2a1519;border:1px solid #6d3b3b;height:16px;width:190px;box-sizing:border-box;vertical-align:middle;border-radius:2px;box-shadow:inset 0 1px 4px rgba(0,0,0,.65)}
 .hpbar i{display:block;height:100%;background:linear-gradient(180deg,#e86363 0%,#b83030 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.28);border-radius:1px}
+.mpbar{display:inline-block;position:relative;background:#121d2a;border:1px solid #34506d;height:16px;width:140px;box-sizing:border-box;vertical-align:middle;border-radius:2px;box-shadow:inset 0 1px 4px rgba(0,0,0,.65)}
+.mpbar i{display:block;height:100%;background:linear-gradient(180deg,#6fc8e8 0%,#2f7fb8 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.30);border-radius:1px}
+.mpbar.low i{background:linear-gradient(180deg,#9a7fc8 0%,#5a3f8a 100%)}
+.cMp{color:#8fd8f0}
+.cMp.low{color:#d8a0ff}
 #itemBar{display:none;position:relative;flex:none;width:960px;box-sizing:border-box;background:linear-gradient(180deg,#1a1624 0%,#100d17 100%);border:2px solid #6f5f42;border-top:none;padding:6px 10px 8px;font-family:"Microsoft YaHei","PingFang SC",sans-serif;user-select:none;align-items:center;justify-content:center;gap:7px}
 #itemTip{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:286px;font:13px "Microsoft YaHei","PingFang SC",sans-serif;color:#d8d2c4;line-height:1.35;pointer-events:none;white-space:normal}
 #itemTip b{color:#f0e0b0}
@@ -45,6 +50,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;background:#0a0a12;
 <div class="hudLine">
 <span class="hpbar"><i id="hpFill"></i></span>
 <b id="hpText" class="cHp"></b>
+<span class="mpbar" id="mpBar"><i id="mpFill"></i></span>
+<b id="mpText" class="cMp"></b>
 <span id="jadeText" class="cJade"></span>
 <span id="lingshiText" class="cLing"></span>
 <span id="wudaoText" class="cWudao"></span>
@@ -58,7 +65,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;background:#0a0a12;
 <span>身法 <b id="spdText"></b></span>
 <span>气血 <b id="hpStatText"></b></span>
 <span>神魂 <b id="shenhunText"></b></span>
-<span>道具 <b id="pillText" class="cHp"></b></span>
+<span style="display:none">道具 <b id="pillText"></b></span>
 <span>秘术 <b id="mishuText" class="cMishu"></b></span>
 <span id="dashText" class="cDash"></span>
 </div>
@@ -94,6 +101,23 @@ const JINGJIE=[
   {name:'大乘',full:20,cost:150,ls:1650},
   {name:'渡劫',full:25,cost:200,ls:2300}
 ];
+// 每个大境界再分前、中、后三期：每期数值 ×1.2^(1/3)，三期修满正好抵一次大境界晋升
+const PHASE_NAME=['前期','中期','后期'];
+function realmPhase(g){return clamp(((g&&g.phase)|0),0,2)}
+// 有效境界（含小期，小数）：炼气前期 0、炼气中期 0.333、筑基前期 1
+function realmStep(g){return clamp((g&&g.realm)||0,0,JINGJIE.length-1)+realmPhase(g)/3}
+function realmLabel(g){
+  const r=clamp((g&&g.realm)||0,0,JINGJIE.length-1);
+  return JINGJIE[r].name+PHASE_NAME[realmPhase(g)];
+}
+// 下一期的名字：后期再突破就是下一个大境界的前期
+function nextRealmLabel(g){
+  if(realmPhase(g)>=2)return JINGJIE[Math.min(JINGJIE.length-1,((g&&g.realm)||0)+1)].name+'前期';
+  return JINGJIE[clamp((g&&g.realm)||0,0,JINGJIE.length-1)].name+PHASE_NAME[realmPhase(g)+1];
+}
+// 灵力：基础 60，随境界（含小期）等比增长，和攻击气血同一个节奏
+const BASE_MP=60;
+function mpMaxOf(g){return Math.round(BASE_MP*Math.pow(1.2,realmStep(g)))}
 // 功法属性：金木水火土邪
 const GONGFA_ATTR=[
   {key:'jin',name:'金',color:'#ffd76a',desc:'攻击力与法球射程提升'},
@@ -243,8 +267,14 @@ function mishuName(id){const m=MISHU_BY_ID[id];return m?m.n:id}
 function mishuTier(id){const m=MISHU_BY_ID[id];return MISHU_TIER[m?m.t:'huang']}
 function mishuTypeName(id){const m=MISHU_BY_ID[id];return m&&m.ty==='p'?'被动':'主动'}
 function mishuAttrName(id){const m=MISHU_BY_ID[id];if(!m||!m.at)return '通用';const a=GONGFA_ATTR.find(x=>x.key===m.at);return a?a.name+'系':'通用'}
-// 境界系数 K：炼气 1.00 起，每境 +0.12
-function mishuK(g){return 1+0.12*Math.max(0,Math.min(JINGJIE.length-1,(g&&g.realm)||0))}
+// 境界系数 K：炼气 1.00 起，每境 +0.12（小期按三分之一步进）
+function mishuK(g){return 1+0.12*realmStep(g)}
+// 主动秘术的灵力消耗：按阶位给底价，境界越高越费；放不出就是灵力不够
+const MISHU_MP={huang:12,xuan:18,di:26,tian:36};
+function mishuMpCost(id){
+  const m=MISHU_BY_ID[id];if(!m)return 0;
+  return Math.round(MISHU_MP[m.t]*(1+0.10*m.r));
+}
 // 题数：同境界功法题数 × 阶位系数
 function mishuFull(m){return Math.max(1,Math.round(JINGJIE[m.r].full*MISHU_TIER[m.t].qi))}
 function mishuProg(id){return (meta&&meta.mishuProgress&&meta.mishuProgress[id])||0}
@@ -781,7 +811,7 @@ const font=(size,bold)=>(bold?'bold ':'')+size+'px '+FONT;
 const hudEls={};
 function initHudDom(){
   try{
-    for(const id of ['hudTop','hpFill','hpText','jadeText','lingshiText','wudaoText','realmText','floorText',
+    for(const id of ['hudTop','hpFill','hpText','mpBar','mpFill','mpText','jadeText','lingshiText','wudaoText','realmText','floorText',
       'atkText','rateText','rangeText','spdText','hpStatText','shenhunText','pillText','dashText','mishuText']){
       hudEls[id]=document.getElementById(id);
     }
@@ -817,12 +847,12 @@ function updateItemBar(g){
     const def=it&&it.count>0&&ITEM_DEFS[it.type]?ITEM_DEFS[it.type]:null;
     const im=def&&def.img?IMG[def.img]:null,src=im&&im.src?im.src:'';
     if(s.img._src!==src){s.img._src=src;s.img.src=src;s.img.style.display=src?'block':'none'}
-    // 没有贴图的道具（符箓）用字符顶上，颜色跟着阶位走
+    // 没有贴图的道具（符箓、灵力丹）用字符顶上：符箓颜色跟阶位走，其余跟道具色
     const isFulu=!!(it&&it.type==='fulu');
-    const glyph=isFulu?'符':'';
+    const glyph=isFulu?'符':(def&&def.glyph)||'';
     if(s.glyph._t!==glyph){s.glyph._t=glyph;s.glyph.textContent=glyph;s.glyph.style.display=glyph?'block':'none'}
-    if(isFulu){
-      const gc=mishuTier(it.mid).color;
+    if(glyph){
+      const gc=isFulu?mishuTier(it.mid).color:((def&&def.color)||'#e8e0c8');
       if(s.glyph._c!==gc){s.glyph._c=gc;s.glyph.style.color=gc}
     }
     const num=it&&it.count>0?String(it.count):'';
@@ -837,8 +867,8 @@ function updateItemBar(g){
     if(cur&&cur.count>0){
       if(cur.type==='fulu'){
         const need=JINGJIE[cur.r]?JINGJIE[cur.r].name:''; 
-        const ok=(g.realm||0)>=(cur.r||0);
-        txt=fuluName(cur)+' · 余'+cur.count+'次 · '+(ok?'R 激发':'境界不足，须'+need+'期');
+        const deficit=Math.max(0,(cur.r||0)-realmStep(g));
+        txt=fuluName(cur)+' · 余'+cur.count+'次 · '+(deficit>0?('越阶激发，耗灵 '+fuluMpCost(g,cur)):'R 激发（耗灵 '+fuluMpCost(g,cur)+'）');
         col=mishuTier(cur.mid).color;
       }else if(ITEM_DEFS[cur.type]){
         txt=ITEM_DEFS[cur.type].name+' ×'+cur.count+' · R 使用';
@@ -857,10 +887,18 @@ function updateHudDom(g){
   const p=g.player;
   hudWidth('hpFill',Math.round(100*clamp(p.hp/p.hpMax,0,1))+'%');
   hudText('hpText',Math.ceil(p.hp)+'/'+p.hpMax);
+  const mpR=clamp(p.mp/p.mpMax,0,1);
+  hudWidth('mpFill',Math.round(100*mpR)+'%');
+  hudText('mpText',Math.ceil(p.mp)+'/'+p.mpMax);
+  if(hudEls.mpBar&&hudEls.mpBar._low!==p.mpLow){
+    hudEls.mpBar._low=p.mpLow;
+    hudEls.mpBar.classList.toggle('low',!!p.mpLow);
+    hudEls.mpText.classList.toggle('low',!!p.mpLow);
+  }
   hudText('jadeText','魂玉 '+meta.jade);
   hudText('lingshiText','灵石 '+(g.lingshi||0));
   hudText('wudaoText','悟道 '+meta.wudao);
-  hudText('realmText',(JINGJIE[g.realm]?JINGJIE[g.realm].name:'炼气')+'期'+(g.gongfaInv&&g.gongfaInv.length?' · 功法'+g.gongfaInv.length+'/3':''));
+  hudText('realmText',realmLabel(g)+(g.gongfaInv&&g.gongfaInv.length?' · 功法'+g.gongfaInv.length+'/3':''));
   hudText('floorText','第'+g.floor+'层/'+FLOORS+' · '+meta.week+'周目'+(g.lizhiActive?' · 理智 '+Math.ceil(g.player.lizhi||0):''));
   const rows=[['atkText',Math.round(p.atk*(1+g.buffs.atk)),g.buffs.atk>0],
     ['rateText',(p.rate*(1+g.buffs.rate)).toFixed(1),g.buffs.rate>0],
@@ -917,7 +955,7 @@ const pick=arr=>arr[Math.floor(Math.random()*arr.length)];
 
 let meta=null;
 const SAVE_KEY='suoyata_save_v1';
-function defaultMeta(){return{jade:0,wudao:0,shenhun:0,week:1,perm:{hp:0,atk:0,spd:0,rate:0},runs:0,realm:0,gongfaProgress:{},gongfaLearned:{},mishuProgress:{},mishuLearned:{}}}
+function defaultMeta(){return{jade:0,wudao:0,shenhun:0,week:1,perm:{hp:0,atk:0,spd:0,rate:0},runs:0,realm:0,phase:0,gongfaProgress:{},gongfaLearned:{},mishuProgress:{},mishuLearned:{}}}
 function loadMeta(){
   try{
     const s=localStorage.getItem(SAVE_KEY);
@@ -929,6 +967,7 @@ function loadMeta(){
     meta.mishuProgress=meta.mishuProgress||{};
     meta.mishuLearned=meta.mishuLearned||{};
     if(typeof meta.realm!=='number'||!isFinite(meta.realm)||meta.realm<0)meta.realm=0;
+    if(typeof meta.phase!=='number'||!isFinite(meta.phase)||meta.phase<0||meta.phase>2)meta.phase=0;
     for(const k of ['jade','wudao','shenhun','week','runs']){
       if(typeof meta[k]!=='number'||!isFinite(meta[k])||meta[k]<0)meta[k]=d[k];
     }
@@ -983,7 +1022,7 @@ function serializeRun(g){
     curRoom:roomIdx.has(g.curRoom)?roomIdx.get(g.curRoom):null,
     lockedRoom:roomIdx.has(g.lockedRoom)?roomIdx.get(g.lockedRoom):null,
     lingshi:g.lingshi,wudaoGain:g.wudaoGain,jadeGain:g.jadeGain,
-    realm:g.realm,gongfaInv:JSON.parse(JSON.stringify(g.gongfaInv||[])),
+    realm:g.realm,phase:g.phase||0,gongfaInv:JSON.parse(JSON.stringify(g.gongfaInv||[])),
     gongfaLearnedRun:JSON.parse(JSON.stringify(g.gongfaLearnedRun||{})),
     mishuInv:JSON.parse(JSON.stringify(g.mishuInv||[])),
     mishuCd:JSON.parse(JSON.stringify(g.mishuCd||{})),
@@ -1000,7 +1039,7 @@ function deserializeRun(d){
     fx:[],zones:[],rooms:[],areas:[],doors:[],stairs:d.stairs||null,bossGate:d.bossGate||null,
     curRoom:null,lockedRoom:null,
     lingshi:d.lingshi||0,wudaoGain:d.wudaoGain||0,jadeGain:d.jadeGain||0,
-    realm:d.realm||0,gongfaInv:d.gongfaInv||[],gongfaLearnedRun:d.gongfaLearnedRun||{},
+    realm:d.realm||0,phase:d.phase||0,gongfaInv:d.gongfaInv||[],gongfaLearnedRun:d.gongfaLearnedRun||{},
     mishuInv:d.mishuInv||[],mishuCd:d.mishuCd||{},fajue:null,
     lizhi:d.lizhi===undefined?LIZHI_MAX:d.lizhi,lizhiActive:!!d.lizhiActive,
     meditate:d.meditate||null,bossIntro:d.bossIntro||null,fireBurns:[]
@@ -1034,6 +1073,13 @@ function deserializeRun(d){
   if(g.curRoom)snapCam(g);
   // 兼容：敌人只活跃在当前房间，避免读档瞬间全场追杀
   for(const e of g.enemies)if(e.room===g.lockedRoom){e.active=true;e.awake=true}
+  // 灵力与被动的兼容：老档没有 mp，按境界补满；没有底子表的按当前数值兜底，数值不变
+  if(!(g.player.mpMax>0))g.player.mpMax=mpMaxOf(g);
+  if(typeof g.player.mp!=='number')g.player.mp=g.player.mpMax;
+  g.player.mpLow=false;
+  initMkBaseline(g.player);
+  recalcPassives(g);
+  g.player.mp=clamp(g.player.mp,0,g.player.mpMax);
   return g;
 }
 
@@ -1419,8 +1465,9 @@ let paused=false;
 function newRun(){
   meta.runs++;
   const w=meta.week;
-  const realm=meta.realm||0;
-  const realmAtk=Math.pow(1.2,realm),realmHp=Math.pow(1.25,realm),realmSpd=Math.pow(1.08,realm),realmRate=Math.pow(1.1,realm),realmRange=Math.pow(1.06,realm);
+  const realm=meta.realm||0,phase=meta.phase||0;
+  const step=realm+phase/3;
+  const realmAtk=Math.pow(1.2,step),realmHp=Math.pow(1.25,step),realmSpd=Math.pow(1.08,step),realmRate=Math.pow(1.1,step),realmRange=Math.pow(1.06,step);
   const hpMax=Math.round((100+meta.perm.hp*6)*realmHp);
   const g={
     week:w,floor:1,kills:0,time:0,camX:0,camY:0,
@@ -1433,12 +1480,21 @@ function newRun(){
     enemies:[],bullets:[],ebullets:[],pickups:[],chests:[],fx:[],zones:[],
     rooms:[],areas:[],stairs:null,bossGate:null,curRoom:null,lockedRoom:null,
     wudaoGain:0,jadeGain:0,lingshi:0,
-    realm:realm,gongfaInv:[],gongfaLearnedRun:{},mishuInv:[],mishuCd:{},fajue:null,
+    realm:realm,phase:phase,gongfaInv:[],gongfaLearnedRun:{},mishuInv:[],mishuCd:{},fajue:null,
     lizhi:LIZHI_MAX,lizhiActive:false,meditate:null,
-    fireBurns:[]
+    fireBurns:[],calmT:0,mpFails:0
   };
+  // 灵力：开局满灵；上限随境界（含小期）走
+  g.player.mpMax=mpMaxOf(g);
+  g.player.mp=g.player.mpMax;
+  g.player.mpLow=false;
+  // 先记下未加成的底子，被动秘术只往倍率表里累加，由 recalcPassives 统一落到属性上，
+  // 这样灵力枯竭时能把被动整体摘下来，灵力回上来再原样装回去
+  initMkBaseline(g.player);
   // 秘术永久保留：开局按永久修炼记录自动装配全部被动
   applyAllMishuPassives(g);
+  recalcPassives(g);
+  g.player.hp=g.player.hpMax;
   return g;
 }
 
@@ -1591,8 +1647,29 @@ function makeObst(kind,x,y){
   return {kind:kind,x:x,y:y,w:sz[0],h:sz[1],hp:hp,maxHp:hp,broken:false,flash:0,pulse:rand(0,6.28)};
 }
 
+// 丹房宝库的陈设：四角药罐、两侧丹火，正中一片空地留给宝箱。
+// 用户在房间障碍设计器里画的那几套是给战斗房用的，密、讲究走位，摆在丹房里反倒碍事。
+function treasureObstacles(r){
+  const out=[];
+  const cs=r.cells||[{x:r.gx,y:r.gy}];
+  const IW=CELL_W-WALL*2,IH=CELL_H-WALL*2;
+  for(const c of cs){
+    const x0=c.x*CELL_W+WALL,y0=c.y*CELL_H+WALL;
+    // 四角药罐
+    out.push(makeObst('urn',x0+8,y0+6));
+    out.push(makeObst('urn',x0+IW-32,y0+6));
+    out.push(makeObst('urn',x0+8,y0+IH-32));
+    out.push(makeObst('urn',x0+IW-32,y0+IH-32));
+    // 两侧丹火：摆在四分之一处，避开边中点的门洞
+    out.push(makeObst('fire',x0+6,y0+Math.round(IH*0.22)));
+    out.push(makeObst('fire',x0+IW-30,y0+Math.round(IH*0.66)));
+  }
+  return out;
+}
+
 function genObstacles(r,doors){
   if(r.isStart)return[];
+  if(r.roomType&&r.roomType.id==='treasure')return treasureObstacles(r);
   const obs=[];
   const cells=r.cells||[{x:r.gx,y:r.gy}];
   const own=new Set(cells.map(c=>c.x+','+c.y));
@@ -1659,7 +1736,7 @@ function blastObstacles(g,x,y,R){
         // 罐子里头有东西，炸开了一样掉出来（比玩家自己一发一发打碎爽快）
         if(o.kind==='urn'){
           const rr=Math.random();
-          const type=rr<0.4?'jade':rr<0.62?'wudao':rr<0.84?'pill':'lingshi';
+          const type=rr<0.4?'jade':rr<0.62?'wudao':rr<0.80?'pill':rr<0.90?'lingdan':'lingshi';
           g.pickups.push({type:type,x:cx,y:cy,vx:rand(-45,45),vy:rand(-45,45),t:14});
         }
       }
@@ -1736,7 +1813,7 @@ function breakObst(g,o){
   // 打碎容器类障碍会掉落东西，这是以撒里石头最核心的乐趣
   if(o.kind==='rock'||o.kind==='urn'){
     const rr=Math.random();
-    let type=rr<0.4?'jade':rr<0.62?'wudao':rr<0.84?'pill':'lingshi';
+    let type=rr<0.4?'jade':rr<0.62?'wudao':rr<0.80?'pill':rr<0.90?'lingdan':'lingshi';
     g.pickups.push({type:type,x:cx,y:cy,vx:rand(-45,45),vy:rand(-45,45),t:14});
   }
 }
@@ -2002,6 +2079,11 @@ function genFloor(g){
   }
   const weekMul=(1+0.55*(g.week-1))*(1+0.10*(g.floor-1))*floorStrMul(g.floor);
   const putChest=(r)=>{
+    // 丹房宝库的箱子摆在屋子正中：一进门就看得见，也不用满屋找
+    if(r.roomType&&r.roomType.id==='treasure'&&roomHasPoint(r,r.cx,r.cy)){
+      g.chests.push({x:r.cx,y:r.cy,open:false,flash:0});
+      return;
+    }
     for(let t=0;t<16;t++){
       const pos=freeSpot(g,r,50);
       // freeSpot 只保证踩在地板上：L 形房的包围盒缺口可能是邻房的地，
@@ -2015,6 +2097,7 @@ function genFloor(g){
   };
   const SHOP_ITEMS=[
     {type:'pill',name:'气血丹',price:18},
+    {type:'lingdan',name:'灵力丹',price:20},
     {type:'qingxin',name:'清心丹',price:25}
   ];
   for(const r of spawnable){
@@ -2236,7 +2319,7 @@ const BASE_RANGE=330;
 function playerRange(g){
   const p=g&&g.player;
   if(!p)return BASE_RANGE;
-  if(!(p.range>0))p.range=BASE_RANGE*Math.pow(1.06,(g&&g.realm)||0);
+  if(!(p.range>0))p.range=BASE_RANGE*Math.pow(1.06,realmStep(g));
   return p.range;
 }
 
@@ -2290,11 +2373,53 @@ function ensureGflags(p){
   if(!p.mbuV)p.mbuV={};
   return p.gflags;
 }
-function hasM(p,id){return !!(p&&p.mk&&p.mk[id])}
+function hasM(p,id){return !!(p&&p.mk&&p.mk[id]&&!p.mpLow)}
+// 被动秘术的底子与倍率表 -------------------------------------------------
+// 被动秘术不直接改 p.atk / p.hpMax，只往 mkMul / mkGF 里累加。
+// 每一帧按「灵力是否枯竭」决定装不装回去，于是灵力一低被动就整体失效，
+// 灵力回上来又原样恢复，不需要逐个字段写回滚逻辑。
+function initMkBaseline(p){
+  if(!p)return;
+  p.mk=p.mk||{};
+  p.mkBase=p.mkBase||{
+    hpMax:p.hpMax,atk:p.atk,spd:p.spd,rate:p.rate,range:p.range,
+    dashCd:p.dashCdMax||2.2
+  };
+  p.mkMul=p.mkMul||{atk:0,hp:0,spd:0,rate:0,range:0,dashCd:1};
+  p.mkGF=p.mkGF||{killHealPct:0,burnExtra:0,reduce:0,lizhiExtra:0,burnMul:0,dashInvBonus:0};
+  p.gfBase=p.gfBase||{reduce:0};
+  if(p.mpLow===undefined)p.mpLow=false;
+}
+// 把倍率落到属性上：灵力枯竭时 k=0，只剩没有被动时的底子
+function recalcPassives(g){
+  const p=g&&g.player;if(!p||!p.mkBase)return;
+  const on=!p.mpLow,k=on?1:0;
+  const b=p.mkBase,m=p.mkMul,gf=p.mkGF;
+  p.atk=b.atk*(1+m.atk*k);
+  p.spd=b.spd*(1+m.spd*k);
+  p.rate=b.rate*(1+m.rate*k);
+  p.range=b.range*(1+m.range*k);
+  p.rangeBoost=m.range*k;
+  p.dashCdMax=Math.max(0.6,b.dashCd*(1+(m.dashCd-1)*k));
+  const hpMul=1+m.hp*k;
+  const newMax=Math.round(b.hpMax*hpMul);
+  if(newMax!==p.hpMax){p.hpMax=newMax;p.hp=Math.min(p.hp,p.hpMax)}
+  const f=ensureGflags(p);
+  f.reduce=(p.gfBase.reduce||0)+(on?gf.reduce:0);
+  f.killHealPct=on?gf.killHealPct:0;
+  f.burnExtra=on?gf.burnExtra:0;
+  f.burnMul=on?gf.burnMul:0;
+  f.lizhiExtra=on?gf.lizhiExtra:0;
+  p.dashInvBonus=on?gf.dashInvBonus:0;
+  if(p.mk.wanwusheng&&on){
+    p.wwsBase=p.hpMax;p.wwsCap=Math.round(p.hpMax*0.15);
+  }else if(!on){
+    p.wwsCap=0;
+  }
+}
 // 被动秘术：修成即生效，新局开局按永久记录重放一遍
 function applyMishuPassive(g,id){
   const p=g&&g.player;if(!p)return false;
-  const f=ensureGflags(p);
   const K=mishuK(g);
   const known=['tiegu','houpi','jinfeng','ruifeng','liushui','muling','yujin','xueshi','guanwei','mojian',
     'qingtengzhi','sheshui','shipi','yinqi','yinhuo','ningshen','tayun','cangfeng','niepan','cunjin',
@@ -2302,30 +2427,38 @@ function applyMishuPassive(g,id){
     'chaoxi','shanshanruoshui','chilie','liaoyuan','chiyanjia','houtu','dimai','houtuzhiqu','shihun',
     'xuechang','duopo'];
   if(known.indexOf(id)<0)return false;
+  initMkBaseline(p);
+  if(p.mk[id])return true;   // 已装过就别再叠一遍倍率
   p.mk[id]=1;
-  if(id==='tiegu'){p.hpMax=Math.round(p.hpMax*(1+0.12*K));p.hp=Math.min(p.hpMax,p.hp+Math.round(p.hpMax*0.10))}
-  else if(id==='houpi'){p.hpMax=Math.round(p.hpMax*(1+0.06*K));p.hp=Math.min(p.hpMax,p.hp+Math.round(p.hpMax*0.05))}
-  else if(id==='jinfeng'){p.atk*=1+0.06*K;p.range=playerRange(g)*(1+0.06*K);p.rangeBoost=(p.rangeBoost||0)+0.06}
-  else if(id==='ruifeng'){p.atk*=1+0.10*K;p.range=playerRange(g)*(1+0.10*K);p.rangeBoost=(p.rangeBoost||0)+0.10}
-  else if(id==='liushui'){p.spd*=1+0.05*K;p.dashCdMax=Math.max(1.1,(p.dashCdMax||2.2)*(1-0.08))}
-  else if(id==='muling'){f.killHealPct+=0.01*K}
-  else if(id==='yujin'){f.burnExtra+=1}
-  else if(id==='xueshi'){f.killHealPct+=0.008*K;f.lizhiExtra+=0.5}
-  else if(id==='guanwei'){p.range=playerRange(g)*(1+0.05*K);p.rangeBoost=(p.rangeBoost||0)+0.05}
-  else if(id==='mojian'){p.atk*=1+0.04*K}
-  else if(id==='qingtengzhi'){f.killHealPct+=0.005*K}
-  else if(id==='sheshui'){p.spd*=1+0.04*K}
-  else if(id==='shipi'){f.reduce+=0.03*K}
-  else if(id==='yinqi'){p.atk*=1+0.05*K;f.lizhiExtra+=1}
-  else if(id==='yinhuo'){f.burnMul=(f.burnMul||0)+0.20*K}
-  else if(id==='ningshen'){p.rate*=1+0.08*K}
-  else if(id==='tayun'){p.spd*=1+0.10*K;p.dashCdMax=Math.max(1.0,(p.dashCdMax||2.2)*(1-0.15))}
-  else if(id==='houtu'){f.reduce=Math.min(0.75,(f.reduce||0)+0.12*K)}
-  else if(id==='shihun'){f.killHealPct+=0.015*K;f.lizhiExtra+=1}
-  else if(id==='houtuzhiqu'){p.hpMax=Math.round(p.hpMax*(1+0.10*K));p.hp=p.hpMax;p.spd*=1-0.05}
-  else if(id==='shanshanruoshui'){p.dashCdMax=Math.max(0.9,(p.dashCdMax||2.2)*(1-0.25));p.dashInvBonus=(p.dashInvBonus||0)+0.15}
-  else if(id==='wanwusheng'){p.wwsBase=p.hpMax;p.wwsN=0;p.wwsCap=Math.round(p.hpMax*0.15)}
+  const m=p.mkMul,gf=p.mkGF;
+  if(id==='tiegu'){m.hp+=0.12*K}
+  else if(id==='houpi'){m.hp+=0.06*K}
+  else if(id==='jinfeng'){m.atk+=0.06*K;m.range+=0.06*K}
+  else if(id==='ruifeng'){m.atk+=0.10*K;m.range+=0.10*K}
+  else if(id==='liushui'){m.spd+=0.05*K;m.dashCd*=0.92}
+  else if(id==='muling'){gf.killHealPct+=0.01*K}
+  else if(id==='yujin'){gf.burnExtra+=1}
+  else if(id==='xueshi'){gf.killHealPct+=0.008*K;gf.lizhiExtra+=0.5}
+  else if(id==='guanwei'){m.range+=0.05*K}
+  else if(id==='mojian'){m.atk+=0.04*K}
+  else if(id==='qingtengzhi'){gf.killHealPct+=0.005*K}
+  else if(id==='sheshui'){m.spd+=0.04*K}
+  else if(id==='shipi'){gf.reduce+=0.03*K}
+  else if(id==='yinqi'){m.atk+=0.05*K;gf.lizhiExtra+=1}
+  else if(id==='yinhuo'){gf.burnMul+=0.20*K}
+  else if(id==='ningshen'){m.rate+=0.08*K}
+  else if(id==='tayun'){m.spd+=0.10*K;m.dashCd*=0.85}
+  else if(id==='houtu'){gf.reduce=Math.min(0.75,gf.reduce+0.12*K)}
+  else if(id==='shihun'){gf.killHealPct+=0.015*K;gf.lizhiExtra+=1}
+  else if(id==='houtuzhiqu'){m.hp+=0.10*K;m.spd-=0.05}
+  else if(id==='shanshanruoshui'){m.dashCd*=0.75;gf.dashInvBonus+=0.15}
+  else if(id==='wanwusheng'){p.wwsN=0}
   // 其余被动只在对应时机查询 p.mk，无需立即改数值
+  recalcPassives(g);
+  // 淬体/厚皮修成当下补一点血，厚土之躯直接把血补满：都是一次性观感，不该写成持续加成
+  if(id==='tiegu')p.hp=Math.min(p.hpMax,p.hp+Math.round(p.hpMax*0.10));
+  else if(id==='houpi')p.hp=Math.min(p.hpMax,p.hp+Math.round(p.hpMax*0.05));
+  else if(id==='houtuzhiqu')p.hp=p.hpMax;
   return true;
 }
 function applyAllMishuPassives(g){
@@ -2354,9 +2487,17 @@ function castMishu(g,id){
     beep(160,0.06,'square',0.04);return false;
   }
   if(!g.mishuCd)g.mishuCd={};
+  // 灵力不够就放不出来：这条比冷却更硬，因为灵力是主动技的共用心力
+  const cost=mishuMpCost(id);
+  if(p.mp<cost){
+    g.fx.push({type:'text',x:p.x,y:p.y-16,t:1,text:'灵力不足 · 需 '+cost+' 点',color:'#7fc8ff'});
+    beep(180,0.09,'square',0.05);
+    return false;
+  }
   const fn=MISHU_FX[id];
   const ok=fn?fn(g,m):false;
   if(ok===false)return false;
+  p.mp=Math.max(0,p.mp-cost);
   g.mishuCd[id]=m.cd||10;
   g.fx.push({type:'text',x:p.x,y:p.y-28,t:1.1,text:m.n,color:mishuTier(id).color});
   return true;
@@ -2902,7 +3043,7 @@ function drawFajue(g){
   for(let i=0;i<list.length;i+=cols)rowList.push(list.slice(i,i+cols));
   const totalH=rowList.length*ch+(rowList.length-1)*gapY;
   const y0=(VH-totalH)/2+8;
-  drawTextCenter('法 诀 盘 · 第 '+(g.fajue.page+1)+'/'+pages+' 页 · 滚轮翻页 · 点击施放 · 1-6 快捷 · Tab 收起',y0-16,'#c8c0a8',9,true);
+  drawTextCenter('法 诀 盘 · 灵力 '+Math.ceil(g.player.mp)+'/'+g.player.mpMax+' · 第 '+(g.fajue.page+1)+'/'+pages+' 页 · 滚轮翻页 · 点击施放 · 1-6 快捷 · Tab 收起',y0-16,'#c8c0a8',9,true);
   rowList.forEach((row,r)=>{
     const tw=row.length*cw+(row.length-1)*gapX,xs=(VW-tw)/2;
     row.forEach((m,c)=>{
@@ -2938,6 +3079,12 @@ function drawFajue(g){
       ctx.font=font(8);ctx.fillStyle='#9b93a6';ctx.textAlign='right';
       ctx.fillText(cd.toFixed(1)+'s',x+cw-9,y+35);ctx.textAlign='left';
     }
+    // 右下角标灵力开销：灵力不够时转暗红，免得点了才发现放不出
+    const mpc=mishuMpCost(m.id);
+    ctx.font=font(8);ctx.textAlign='right';
+    ctx.fillStyle=(g.player.mp>=mpc)?'#7fc8ff':'#d06a5a';
+    ctx.fillText(mpc+' 灵',x+cw-9,y+ch-7);
+    ctx.textAlign='left';
     fajueBtns.push({x:x,y:y,w:cw,h:ch,id:m.id});
     });
   });
@@ -3102,6 +3249,9 @@ function killEnemy(g,e){
   if(!e.boss){
     if(Math.random()<0.010)dropMishu(g,e.x+rand(-12,12),e.y+rand(-12,12));
     if(Math.random()<0.006)dropGongfa(g,e.x+rand(-12,12),e.y+rand(-12,12),rand(-40,40),rand(-40,40),16);
+    // 丹药：气血丹与灵力丹各一成，灵力不至于只能靠脱战慢慢回
+    if(Math.random()<0.10)g.pickups.push({type:'pill',x:e.x+rand(-10,10),y:e.y+rand(-10,10),vx:rand(-40,40),vy:rand(-40,40),t:14});
+    if(Math.random()<0.10)g.pickups.push({type:'lingdan',x:e.x+rand(-10,10),y:e.y+rand(-10,10),vx:rand(-40,40),vy:rand(-40,40),t:14});
   }
   if(e.type==='tree'){
     const n=10;
@@ -3183,9 +3333,10 @@ const CHEST_BRANCH=[
   {id:'lingshi',w:26}    // 一大堆灵石
 ];
 const CHEST_ITEM_POOL=[
-  {id:'pill',   w:52},
-  {id:'qingxin',w:32},
-  {id:'fulu',   w:16}
+  {id:'pill',   w:40},
+  {id:'lingdan',w:26},
+  {id:'qingxin',w:22},
+  {id:'fulu',   w:12}
 ];
 function pickWeighted(list){
   let tot=0;for(const o of list)tot+=o.w;
@@ -3253,11 +3404,14 @@ const ITEM_SLOTS=6;
 const ITEM_DEFS={
   pill:{name:'气血丹',cap:9,img:'pill',color:'#ff8888'},
   qingxin:{name:'清心丹',cap:9,img:'qingxin',color:'#7fe0b0'},
+  lingdan:{name:'灵力丹',cap:9,img:null,color:'#7fc8ff',glyph:'灵'},
   // 符箓：一格里只放一张，不叠加；count 记的是还能激发几次
   fulu:{name:'符箓',cap:1,img:'fulu',color:'#e8c860',noStack:true}
 };
 const PILL_HEAL=20;
 const QINGXIN_HEAL=10;   // 清心丹回气血（非邪修时）
+const MP_PILL_PCT=0.40;  // 灵力丹：先回四成上限
+const MP_PILL_FLAT=20;   // 再补 20 点保底，境界低时也不至于聊胜于无
 function addItem(g,type){
   const def=ITEM_DEFS[type];if(!def)return false;
   const it=g.player.items;
@@ -3319,7 +3473,7 @@ function applyPickup(g,pk){
     sndPick();
     return true;
   }
-  if(pk.type==='qingxin'||pk.type==='pill'){
+  if(pk.type==='qingxin'||pk.type==='pill'||pk.type==='lingdan'){
     const def=ITEM_DEFS[pk.type];
     if(!addItem(g,pk.type)){
       g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1,text:def.name+'栏位已满',color:'#ffbb88'});
@@ -3334,7 +3488,14 @@ function applyPickup(g,pk){
   return true;
 }
 
-// 激发符箓：不占秘术冷却，只烧次数；烧完三次，符纸化灰
+// 符箓的灵力开销：本境界按秘术原价；境界不足也能强行激发，每差一境多耗六成五
+function fuluMpCost(g,it){
+  if(!it||it.type!=='fulu')return 0;
+  const base=mishuMpCost(it.mid);
+  const deficit=Math.max(0,(it.r||0)-realmStep(g));
+  return Math.round(base*(1+0.65*deficit));
+}
+// 激发符箓：不占秘术冷却，只烧次数与灵力；烧完三次，符纸化灰
 function useFulu(g,slot){
   const p=g.player,it=p.items[slot];
   if(!it||it.type!=='fulu')return;
@@ -3344,13 +3505,20 @@ function useFulu(g,slot){
     g.fx.push({type:'text',x:p.x,y:p.y-16,t:1.2,text:'符中灵气已散',color:'#c8c0a8'});
     return;
   }
-  if((g.realm||0)<(it.r||0)){
-    g.fx.push({type:'text',x:p.x,y:p.y-16,t:1.2,text:'境界不足 · 须'+JINGJIE[it.r].name+'期方可激发',color:'#ff8888'});
-    beep(160,0.1,'square',0.05);
+  // 境界不够不再是死路：拿灵力硬顶，差得越多越费
+  const cost=fuluMpCost(g,it);
+  const deficit=Math.max(0,(it.r||0)-realmStep(g));
+  if(p.mp<cost){
+    g.fx.push({type:'text',x:p.x,y:p.y-16,t:1.2,text:'灵力不足 · 激发此符需 '+cost+' 点',color:'#7fc8ff'});
+    beep(180,0.09,'square',0.05);
     return;
   }
   const ok=fn(g,m);
   if(ok===false)return;
+  p.mp=Math.max(0,p.mp-cost);
+  if(deficit>0){
+    g.fx.push({type:'text',x:p.x,y:p.y-44,t:1.4,text:'越阶激发 · 耗灵 '+cost,color:'#ffbb88'});
+  }
   it.count--;
   const col=mishuTier(it.mid).color;
   g.fx.push({type:'ring',x:p.x,y:p.y-6,r:4,max:28,color:col,t:0.4});
@@ -3383,6 +3551,11 @@ function useItem(g){
     beep(160,0.1,'square',0.05);
     return;
   }
+  if(it.type==='lingdan'&&pl.mp>=pl.mpMax){
+    g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:0.9,text:'灵力已满',color:'#c8c0a8'});
+    beep(160,0.1,'square',0.05);
+    return;
+  }
   if(it.type==='pill'){
     pl.hp=Math.min(pl.hpMax,pl.hp+PILL_HEAL);
     g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.1,text:'服丹 气血+'+PILL_HEAL,color:'#88ff99'});
@@ -3394,6 +3567,11 @@ function useItem(g){
       pl.hp=Math.min(pl.hpMax,pl.hp+QINGXIN_HEAL);
       g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.1,text:'清心丹 气血+'+QINGXIN_HEAL,color:'#7fe0b0'});
     }
+  }else if(it.type==='lingdan'){
+    const gain=Math.round(pl.mpMax*MP_PILL_PCT)+MP_PILL_FLAT;
+    const before=pl.mp;
+    pl.mp=Math.min(pl.mpMax,pl.mp+gain);
+    g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.1,text:'服灵力丹 灵力+'+(Math.round(pl.mp-before)),color:'#7fc8ff'});
   }
   it.count--;
   if(it.count<=0)pl.items[slot]=null;
@@ -3492,32 +3670,56 @@ function trainMishu(g,id){
 
 function applyGongfaEffect(g,gfid){
   const pl=g.player;
+  initMkBaseline(pl);
   const ak=gongfaAttr(gfid);
   const ji=gongfaJingjie(gfid);
-  if(!pl.gflags)pl.gflags={killHeal:0,fireBurn:false,reduce:0,xie:false};
-  if(ak==='jin'){pl.atk*=1.15;pl.range=playerRange(g)*1.18;pl.rangeBoost=(pl.rangeBoost||0)+0.18}
-  else if(ak==='mu'){pl.gflags.killHeal+=2+ji}
-  else if(ak==='shui'){pl.spd*=1.10;pl.dashCd=Math.max(0.5,(pl.dashCd||0)-0.2)}
-  else if(ak==='huo'){pl.gflags.fireBurn=true}
-  else if(ak==='tu'){pl.hpMax=Math.round(pl.hpMax*1.10);pl.hp=Math.round(pl.hp*1.10);pl.gflags.reduce+=0.10}
-  else if(ak==='xie'){pl.gflags.xie=true;g.lizhiActive=true}
+  const f=ensureGflags(pl);
+  // 功法是练进骨头里的，不受灵力涨落影响，所以改底子（mkBase）而不是倍率表
+  const b=pl.mkBase;
+  if(ak==='jin'){b.atk*=1.15;b.range*=1.18;pl.mkMul.range+=0.18}
+  else if(ak==='mu'){f.killHeal+=2+ji}
+  else if(ak==='shui'){b.spd*=1.10;pl.dashCd=Math.max(0.5,(pl.dashCd||0)-0.2)}
+  else if(ak==='huo'){f.fireBurn=true}
+  else if(ak==='tu'){
+    b.hpMax=Math.round(b.hpMax*1.10);
+    f.reduce=(f.reduce||0)+0.10;
+    pl.gfBase.reduce=(pl.gfBase.reduce||0)+0.10;
+  }
+  else if(ak==='xie'){f.xie=true;g.lizhiActive=true}
+  recalcPassives(g);
+  if(ak==='tu')pl.hp=Math.min(pl.hpMax,Math.round(pl.hp*1.10));
 }
 
-// 是否已具备突破资格：当前境界功法已修炼成功
+// 是否已具备突破资格：当前境界功法已修炼成功（修炼是境界的唯一门槛）
 function hasBreakQual(g){
-  if(!g||g.realm>=JINGJIE.length-1)return false;
+  if(!g)return false;
+  if(g.realm>=JINGJIE.length-1&&realmPhase(g)>=2)return false;
   return (g.gongfaInv||[]).some(fid=>gongfaJingjie(fid)===g.realm&&g.gongfaLearnedRun[fid]);
 }
-
+// 突破一期：前→中→后每期只涨一点点，三期合起来正好抵一次大境界晋升；
+// 后期再突破才换大境界，涨幅按一次完整晋升算
 function breakRealm(g){
   const pl=g.player;
-  g.realm++;
-  meta.realm=g.realm;saveMeta();
-  pl.hpMax=Math.round(pl.hpMax*1.25);pl.hp=Math.round(pl.hp*1.25);
-  pl.atk*=1.2;pl.spd*=1.08;pl.rate*=1.1;pl.range=playerRange(g)*1.06;
-  g.fx.push({type:'text',x:pl.x,y:pl.y-30,t:2,text:'突破！入 '+JINGJIE[g.realm].name+'期',color:'#ffd76a'});
-  g.fx.push({type:'ring',x:pl.x,y:pl.y,r:5,max:40,color:'#ffd76a',dur:0.6,t:0.6});
-  beep(660,0.3,'triangle',0.1);setTimeout(()=>beep(880,0.3,'triangle',0.1),150);
+  if(!hasBreakQual(g))return false;
+  const big=realmPhase(g)>=2;
+  if(big){g.realm=Math.min(JINGJIE.length-1,g.realm+1);g.phase=0}
+  else g.phase=realmPhase(g)+1;
+  // 每一期都只走三分之一步，跨境那次也一样：三期合计正好 1.2，
+  // 与原「一个大境界 ×1.2」的总量对上，只是拆细了
+  const f=(v)=>Math.pow(v,1/3);
+  const hpF=f(1.25),atkF=f(1.2),spdF=f(1.08),rateF=f(1.1),rangeF=f(1.06);
+  // 底子跟着涨，倍率表不动：这样灵力枯竭时摘掉被动，拿到的仍是正确的底
+  const b=pl.mkBase;
+  if(b){b.hpMax=Math.round(b.hpMax*hpF);b.atk*=atkF;b.spd*=spdF;b.rate*=rateF;b.range*=rangeF}
+  pl.mpMax=mpMaxOf(g);pl.mp=pl.mpMax;
+  recalcPassives(g);
+  pl.hp=Math.min(pl.hpMax,Math.round(pl.hp*hpF));
+  meta.realm=g.realm;meta.phase=g.phase;saveMeta();
+  g.fx.push({type:'text',x:pl.x,y:pl.y-30,t:2,text:big?('破境！入 '+realmLabel(g)):('修为精进 · '+realmLabel(g)),color:'#ffd76a'});
+  g.fx.push({type:'ring',x:pl.x,y:pl.y,r:5,max:big?40:22,color:'#ffd76a',dur:0.6,t:0.6});
+  beep(big?660:560,0.3,'triangle',0.1);
+  if(big)setTimeout(()=>beep(880,0.3,'triangle',0.1),150);
+  return true;
 }
 
 // 参悟答题：键盘与鼠标共用同一套判分逻辑
@@ -3897,7 +4099,7 @@ function drawMeditate(g){
     ctx.fillStyle='rgba(90,60,20,0.92)';roundRect(bx2,by2,180,22,5);ctx.fill();
     ctx.strokeStyle='#ffd76a';ctx.lineWidth=1;roundRect(bx2+0.5,by2+0.5,179,21,5);ctx.stroke();
     ctx.font=font(9,true);ctx.fillStyle='#ffe9a8';ctx.textAlign='center';
-    ctx.fillText('按 B 突破 → '+JINGJIE[g.realm+1].name+'期',VW/2,by2+15);
+    ctx.fillText('按 B 突破 → '+nextRealmLabel(g),VW/2,by2+15);
     ctx.textAlign='left';
     meditBreakBtn={x:bx2,y:by2,w:180,h:22};
   }
@@ -4180,14 +4382,14 @@ function drawIntro(g){
 function endRun(g,win){
   if(win){
     meta.shenhun+=5;meta.week++;
-    meta.realm=0; // 飞升通关同样清零境界，下一周目从炼气重修
+    meta.realm=0;meta.phase=0; // 飞升通关同样清零境界，下一周目从炼气前期重修
     saveMeta();
     winInfo={jade:g.jadeGain,wudao:g.wudaoGain,kills:g.kills,week:meta.week,shenhun:meta.shenhun};
     scene='win';
     beep(880,0.4,'triangle',0.1);
   }else{
     meta.shenhun+=1;
-    meta.realm=0; // 死亡境界清零，转世从炼气重修
+    meta.realm=0;meta.phase=0; // 死亡境界清零，转世从炼气前期重修
     saveMeta();
     deadInfo={jade:g.jadeGain,wudao:g.wudaoGain,kills:g.kills,floor:g.floor,week:g.week,shenhun:meta.shenhun};
     scene='dead';
@@ -4262,6 +4464,22 @@ function updateRun(g,dt){
   g.time+=dt;
   const p=g.player;
   p.fireCd-=dt;p.inv-=dt;p.flash-=dt;p.atkFlash-=dt;p.castT=(p.castT||0)-dt;
+  // 灵力：脱战一秒后快速回涌，战斗中不自然恢复，只能靠灵力丹
+  if(inBattle(g))g.calmT=0;
+  else g.calmT=(g.calmT||0)+dt;
+  if(g.calmT>1&&p.mp<p.mpMax){
+    p.mp=Math.min(p.mpMax,p.mp+ (p.mpMax*0.14+6)*dt);
+  }
+  // 枯竭阈值带滞回：跌到 15% 以下开始失效，回到 25% 才恢复，免得在边界上反复横跳削血
+  const mpLowNow=p.mpLow ? (p.mp<p.mpMax*0.25) : (p.mp<=p.mpMax*0.15);
+  if(mpLowNow!==p.mpLow){
+    p.mpLow=mpLowNow;
+    recalcPassives(g);
+    g.fx.push({type:'text',x:p.x,y:p.y-34,t:1.6,
+      text:mpLowNow?'灵力枯竭 · 被动秘术尽数失效':'灵力复涌 · 被动秘术重又生效',
+      color:mpLowNow?'#ffb0a0':'#9fdcff'});
+    beep(mpLowNow?200:720,0.18,'triangle',0.06);
+  }
   // 瞬身冷却：水无常形让冷却回复更快
   p.dashCd-=dt*(hasM(p,'shuiwuchangxing')?1.3:1);
   if(p.spdBuffT>0)p.spdBuffT-=dt;
@@ -5848,6 +6066,161 @@ function followCam(g,dt){
   g.camY=Math.round(g.camY+(t.y-g.camY)*k);
 }
 
+
+// ===== 场景小件：宝箱、石灯笼、青松盆景 =====
+// 一律代码画，不用生图素材：像素网格对得齐、同一套配色，放大后也不会糊。
+// 宝箱：木箱体 + 铜箍 + 铜锁扣，箱盖比箱身宽一圈，顶上一道亮边
+function drawChestArt(c){
+  const x=Math.round(c.x),y=Math.round(c.y),t=performance.now()/1000;
+  // 投影
+  ctx.fillStyle='rgba(0,0,0,0.35)';
+  ctx.beginPath();ctx.ellipse(x,y+3,15,4.5,0,0,Math.PI*2);ctx.fill();
+  // 箱里透出的金光：呼吸着亮暗，远处也能一眼看见
+  const pulse=0.09+0.07*(0.5+0.5*Math.sin(t*2.1));
+  const gl=ctx.createRadialGradient(x,y-9,2,x,y-9,30);
+  gl.addColorStop(0,'rgba(255,214,120,'+pulse.toFixed(3)+')');
+  gl.addColorStop(1,'rgba(255,214,120,0)');
+  ctx.fillStyle=gl;ctx.beginPath();ctx.arc(x,y-9,30,0,Math.PI*2);ctx.fill();
+
+  // 箱身：26 宽 16 高，底部两像素做落地阴影
+  const bx=x-13,by=y-13,bw=26,bh=16;
+  ctx.fillStyle='#5e3d22';ctx.fillRect(bx,by,bw,bh);
+  ctx.fillStyle='#402a16';ctx.fillRect(bx,by+bh-2,bw,2);
+  ctx.fillStyle='#7d5531';ctx.fillRect(bx,by,bw,1);
+  for(let i=0;i<4;i++){
+    const wx=bx+4+i*6;
+    ctx.fillStyle=i%2?'#4b301a':'#6d4828';
+    ctx.fillRect(wx,by+1,2,bh-3);
+  }
+  // 身下横箍
+  ctx.fillStyle='#b8904a';ctx.fillRect(bx,by+2,bw,2);
+  ctx.fillStyle='#dcb86c';ctx.fillRect(bx,by+2,bw,1);
+  ctx.fillStyle='#b8904a';ctx.fillRect(bx,by+bh-5,bw,2);
+  ctx.fillStyle='#8a6630';ctx.fillRect(bx,by+bh-3,bw,1);
+
+  // 箱盖：比箱身各宽两像素，盖沿压一道暗缝
+  const lx=x-15,ly=y-22,lw=30,lh=9;
+  ctx.fillStyle='#6d4828';ctx.fillRect(lx,ly+2,lw,lh-2);
+  ctx.fillStyle='#8d6238';ctx.fillRect(lx+1,ly+1,lw-2,2);
+  ctx.fillStyle='#ab7c4a';ctx.fillRect(lx+5,ly,lw-10,1);
+  ctx.fillStyle='#33210f';ctx.fillRect(lx,ly+lh,lw,1);
+  ctx.fillStyle='#4b301a';ctx.fillRect(lx,ly+lh-1,lw,1);
+  // 盖上的木纹
+  for(let i=0;i<5;i++){
+    ctx.fillStyle=i%2?'#5e3d22':'#7d5531';
+    ctx.fillRect(lx+3+i*5,ly+2,1,lh-3);
+  }
+
+  // 铜箍：左右竖箍贯穿盖与身，转角处包铜
+  const band=(bx0)=>{
+    ctx.fillStyle='#c8a055';ctx.fillRect(bx0,ly+1,3,lh+bh-2);
+    ctx.fillStyle='#e8c878';ctx.fillRect(bx0,ly+1,1,lh+bh-2);
+    ctx.fillStyle='#8a6a30';ctx.fillRect(bx0+2,ly+1,1,lh+bh-2);
+  };
+  band(x-11);band(x+8);
+
+  // 锁扣：一块竖长的铜牌骑在盖缝上，中间一个锁孔
+  ctx.fillStyle='#e8c060';ctx.fillRect(x-4,y-15,8,11);
+  ctx.fillStyle='#ffd76a';ctx.fillRect(x-4,y-15,8,1);
+  ctx.fillStyle='#a87c2a';ctx.fillRect(x-4,y-5,8,1);
+  ctx.fillStyle='#5a3410';ctx.fillRect(x-1,y-12,2,4);
+  ctx.fillRect(x-1,y-7,2,1);
+  ctx.fillStyle='rgba(255,255,255,0.6)';ctx.fillRect(x-3,y-14,1,1);
+}
+// 丹房中央法阵：一圈金线、八个缓慢转动的符点，正中留给宝箱
+function drawTreasureCircle(r){
+  const cx=r.cx,cy=r.cy,R=46;
+  const t=performance.now()/1000;
+  ctx.save();
+  const gl=ctx.createRadialGradient(cx,cy,4,cx,cy,R+18);
+  gl.addColorStop(0,'rgba(232,192,96,0.15)');
+  gl.addColorStop(0.62,'rgba(200,150,70,0.06)');
+  gl.addColorStop(1,'rgba(200,150,70,0)');
+  ctx.fillStyle=gl;ctx.beginPath();ctx.arc(cx,cy,R+18,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='rgba(230,196,116,0.42)';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.stroke();
+  ctx.strokeStyle='rgba(230,196,116,0.24)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.arc(cx,cy,R*0.64,0,Math.PI*2);ctx.stroke();
+  for(let i=0;i<8;i++){
+    const a=i/8*Math.PI*2+t*0.16,rr=R*0.82;
+    ctx.fillStyle='rgba(255,226,152,'+(0.34+0.22*Math.sin(t*1.6+i))+')';
+    ctx.fillRect(Math.round(cx+Math.cos(a)*rr)-1,Math.round(cy+Math.sin(a)*rr)-1,2,2);
+  }
+  ctx.restore();
+}
+// 石灯笼：石座、灯柱、灯室、飞檐、顶珠；灯室透暖光
+function drawLanternArt(cx,by){
+  const x=Math.round(cx),y=Math.round(by);
+  ctx.fillStyle='rgba(0,0,0,0.30)';
+  ctx.beginPath();ctx.ellipse(x,y+1,10,3.5,0,0,Math.PI*2);ctx.fill();
+  // 石座
+  ctx.fillStyle='#4e4c48';ctx.fillRect(x-8,y-5,16,5);
+  ctx.fillStyle='#605d56';ctx.fillRect(x-8,y-5,16,1);
+  ctx.fillStyle='#3a3834';ctx.fillRect(x-6,y-3,12,1);
+  // 灯柱
+  ctx.fillStyle='#55524c';ctx.fillRect(x-3,y-15,6,10);
+  ctx.fillStyle='#6a6660';ctx.fillRect(x-3,y-15,1,10);
+  ctx.fillStyle='#3c3a36';ctx.fillRect(x+2,y-15,1,10);
+  // 灯室外框
+  ctx.fillStyle='#4a4742';ctx.fillRect(x-7,y-25,14,10);
+  ctx.fillStyle='#6a6660';ctx.fillRect(x-7,y-25,14,1);
+  // 灯室暖光
+  const flick=0.78+0.22*Math.sin(performance.now()/260+x);
+  ctx.fillStyle='rgba(255,196,110,'+(0.85*flick).toFixed(2)+')';
+  ctx.fillRect(x-5,y-23,10,7);
+  ctx.fillStyle='rgba(255,240,190,'+(0.75*flick).toFixed(2)+')';
+  ctx.fillRect(x-3,y-22,6,4);
+  // 窗棂
+  ctx.fillStyle='#4a3020';
+  ctx.fillRect(x-1,y-23,1,7);
+  ctx.fillRect(x-5,y-19,10,1);
+  // 飞檐
+  ctx.fillStyle='#3a3834';ctx.fillRect(x-10,y-28,20,3);
+  ctx.fillStyle='#55524c';ctx.fillRect(x-10,y-29,20,1);
+  ctx.fillStyle='#2e2c28';ctx.fillRect(x-10,y-26,2,1);ctx.fillRect(x+8,y-26,2,1);
+  // 顶珠
+  ctx.fillStyle='#6a6660';ctx.fillRect(x-2,y-32,4,3);
+  ctx.fillStyle='#8a867e';ctx.fillRect(x-1,y-33,2,1);
+}
+// 青松盆景：陶盆 + 微弯主干 + 三簇松针，每簇都压在干上，不悬空
+function drawPineArt(cx,by){
+  const x=Math.round(cx),y=Math.round(by);
+  ctx.fillStyle='rgba(0,0,0,0.28)';
+  ctx.beginPath();ctx.ellipse(x,y+1,13,4,0,0,Math.PI*2);ctx.fill();
+  // 陶盆：口沿略宽，盆身略收，底部一道暗边
+  ctx.fillStyle='#7a4a32';ctx.fillRect(x-10,y-10,20,10);
+  ctx.fillStyle='#6a3f2a';ctx.fillRect(x-8,y-2,16,2);
+  ctx.fillStyle='#9a6242';ctx.fillRect(x-12,y-12,24,3);
+  ctx.fillStyle='#b47a52';ctx.fillRect(x-12,y-12,24,1);
+  ctx.fillStyle='#4a2a1c';ctx.fillRect(x-10,y-9,20,1);
+  // 盆里土
+  ctx.fillStyle='#33241a';ctx.fillRect(x-9,y-13,18,2);
+
+  // 主干：微微右倾，顶端分两叉
+  ctx.fillStyle='#5a4232';
+  ctx.fillRect(x-1,y-26,3,14);
+  ctx.fillRect(x-3,y-30,3,5);
+  ctx.fillRect(x+2,y-32,3,7);
+  ctx.fillStyle='#755844';
+  ctx.fillRect(x-1,y-26,1,14);
+  ctx.fillStyle='#3e2c20';
+  ctx.fillRect(x-1,y-13,3,2);
+
+  // 松针：一簇三笔，底暗、面亮、尖上一点高光
+  const tuft=(tx,ty,w,h)=>{
+    ctx.fillStyle='#2c5230';ctx.fillRect(tx,ty+1,w,h);
+    ctx.fillRect(tx+2,ty-1,w-4,1);
+    ctx.fillStyle='#3d7842';ctx.fillRect(tx+1,ty+1,w-2,1);
+    ctx.fillStyle='#5aa85c';ctx.fillRect(tx+3,ty-1,3,1);
+    ctx.fillStyle='#1f3d24';ctx.fillRect(tx,ty+h,w,1);
+  };
+  tuft(x-12,y-29,11,4);    // 左簇
+  tuft(x+2,y-33,11,4);     // 右簇
+  tuft(x-6,y-38,12,4);     // 顶簇
+  // 顶簇与右簇之间补一笔，免得看着断开
+  ctx.fillStyle='#2c5230';ctx.fillRect(x-1,y-34,4,2);
+}
+
 function renderRun(g){
   const p=g.player;
   ctx.save();
@@ -5877,25 +6250,25 @@ function renderRun(g){
   ctx.drawImage(vignetteImg(),g.camX,g.camY,VW,VH);
   for(const r of g.rooms){
     if(!inView(r.x,r.y,r.w,r.h))continue;
-    const seed=Math.floor(r.x*13+r.y*7);
-    if(seed%3===0&&IMG.lantern&&IMG.lantern.width){
-      const lx=r.x+30,ly=r.y+24;
+    // 用格子坐标算装饰种子：世界坐标都是 1720、2288 这种大数，取模几乎恒等于 0，
+    // 结果每间房都会摆同一个灯笼、盆栽永远不出现
+    const seed=Math.abs(r.gx*7+r.gy*13)+(r.theme||0)*3;
+    // 丹房宝库：正中一片法阵，把视线直接引到宝箱上
+    if(r.roomType&&r.roomType.id==='treasure')drawTreasureCircle(r);
+    if(seed%3===0){
+      const lx=r.x+40,ly=r.y+56;
       ctx.save();
       ctx.globalCompositeOperation='lighter';
-      ctx.globalAlpha=0.5;
-      const gl=fireGlow(),gs=150;
-      ctx.drawImage(gl,lx+8-gs/2,ly+30-gs/2,gs,gs);
+      ctx.globalAlpha=0.45;
+      const gl=fireGlow(),gs=140;
+      ctx.drawImage(gl,lx-gs/2,ly-20-gs/2,gs,gs);
       ctx.restore();
-      const im=IMG.lantern,w=im.width*1.6,h=im.height*1.6;
-      ctx.drawImage(im,lx+10-w/2,ly+30-h,w,h);
+      drawLanternArt(lx,ly);
     }
-    if(seed%4===1&&IMG.pine&&IMG.pine.width){
-      const im=IMG.pine,w=im.width,h=im.height;
-      ctx.drawImage(im,r.x+r.w-90-w/2,r.y+r.h-40-h+48,w,h);
-    }
-    if(seed%5===2&&IMG.circle&&IMG.circle.width){
-      const im=IMG.circle,w=im.width,h=im.height;
-      ctx.drawImage(im,r.x+r.w/2-w/2,r.y+r.h/2-h/2,w,h);
+    if(seed%4===1){
+      // 多格房按包围盒摆会掉到屏幕外或缺口里，改挂最后一格的右下角
+      const lc=(r.cells&&r.cells.length)?r.cells[r.cells.length-1]:{x:r.gx,y:r.gy};
+      drawPineArt(lc.x*CELL_W+CELL_W-WALL-46,lc.y*CELL_H+CELL_H-WALL-12);
     }
   }
 
@@ -5994,19 +6367,9 @@ function renderRun(g){
 
   for(const c of g.chests){
     if(c.open||!inView(c.x-30,c.y-42,60,60))continue;
-    if(IMG.chest&&IMG.chest.width){
-      const im=IMG.chest,w=im.width,h=im.height;
-      ctx.drawImage(im,c.x-w/2,c.y+8-h,w,h);
-    }else{
-      ctx.fillStyle='#6a4a2a';
-      ctx.fillRect(c.x-10,c.y-8,20,16);
-      ctx.fillStyle='#c8a860';
-      ctx.fillRect(c.x-10,c.y-10,20,6);
-      ctx.fillStyle='#e8c860';
-      ctx.fillRect(c.x-2,c.y-4,4,6);
-    }
+    drawChestArt(c);
     if(dist(c,p)<60){
-      drawTextWorld('按 E 开启',c.x,c.y-26,'#c8c0a8',8);
+      drawTextWorld('按 E 开启',c.x,c.y-30,'#f0dfa8',8);
     }
   }
 
@@ -6053,6 +6416,17 @@ function renderRun(g){
         ctx.moveTo(pk.x,pk.y-4+bob);ctx.lineTo(pk.x+3,pk.y+bob);
         ctx.lineTo(pk.x,pk.y+4+bob);ctx.lineTo(pk.x-3,pk.y+bob);
         ctx.closePath();ctx.fill();
+      }else if(pk.type==='lingdan'){
+        // 灵力丹：一颗幽蓝丹丸，外罩一层淡淡灵光，和气血/清心丹一眼分得开
+        const cy=pk.y+bob;
+        const gl=ctx.createRadialGradient(pk.x,cy,1,pk.x,cy,11);
+        gl.addColorStop(0,'rgba(120,210,255,0.34)');
+        gl.addColorStop(1,'rgba(120,210,255,0)');
+        ctx.fillStyle=gl;ctx.beginPath();ctx.arc(pk.x,cy,11,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='#14384f';ctx.beginPath();ctx.arc(pk.x,cy,4.6,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='#3f9ad0';ctx.beginPath();ctx.arc(pk.x,cy-0.6,3.6,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='#d6f2ff';ctx.fillRect(pk.x-2,cy-2.6,1.8,1.8);
+        if(pk.near)drawTextWorld('灵力丹',pk.x,pk.y-13,'#9fdcf5',7);
       }else if(pk.type==='fulu'){
         // 符箓：一张黄纸，上下压阶位色的边，中间朱砂符胆
         const col=mishuTier(pk.mid).color;
@@ -6312,33 +6686,34 @@ function renderRun(g){
       ['WASD','移动角色；方向键同样可用'],
       ['鼠标','瞄准，按住左键连发飞剑'],
       ['空格','瞬身闪避，约 2 秒冷却'],
-      ['R','使用当前道具：气血丹回气血，清心丹回理智，符箓激发其中法术'],
-      ['滚轮','切换道具格，也可直接点击格子'],
+      ['R','用当前道具：丹药回气血/灵力/理智，符箓激发'],
+      ['滚轮','切换道具格，也可点击格子'],
       ['E','开宝箱 / 商店购买 / 上下楼梯'],
-      ['T','脱战随时参悟，答题攒进度，圆满后修炼；答题按 1-4 或点击选项'],
-      ['Tab','法诀盘：时间放慢、滚轮翻页、点击卡片施放；1-6 为快捷位'],
-      ['M','秘术图鉴：按通用与六系查阅，未参悟以？显示'],
-      ['B','参悟面板内手动突破境界'],
-      ['灵石','本局货币，打妖开箱获得，死亡清空，用于购物与修炼'],
-      ['魂玉','永久货币，死亡保留，轮回殿兑换永久强化'],
-      ['悟道值','永久保留，参悟功法与秘术消耗，杀妖获得'],
-      ['功法','守将与妖王必爆，小妖0.6%，商店12%；境界属性全随机'],
-      ['秘术','守将与妖王60%，小妖1%；脱战参悟，修成永久生效、跨局带入'],
-      ['宝箱','只在丹房宝库，每层一个；必出灵石，另出三份道具、一份功法、一份秘术或一堆灵石'],
-      ['符箓','封着一条金丹以上秘术，可用三次，用完化灰；一格一张，境界不足不能激发'],
-      ['境界','圆满功法修炼后突破，全属性增幅；死亡或飞升均清零'],
-      ['邪修','杀怪升修为但降理智，低于50%操作混乱，归零即死'],
+      ['T','脱战参悟，答题按 1-4 或点击选项'],
+      ['Tab','法诀盘：放慢时间、翻页、点击施放'],
+      ['M','秘术图鉴，未参悟以？显示'],
+      ['B','参悟面板内手动突破'],
+      ['灵石','本局货币，死亡清空，购物与修炼'],
+      ['魂玉','永久货币，死亡保留，换永久强化'],
+      ['悟道值','永久保留，参悟功法与秘术消耗'],
+      ['功法','守将与妖王必爆，小妖0.6%，商店12%'],
+      ['秘术','守将妖王60%，脱战参悟，修成跨局带入'],
+      ['宝箱','丹房正中，每层一个；必出灵石＋道具/功法/秘术/大灵石'],
+      ['符箓','封金丹以上秘术，可用三次；一格一张，越阶耗灵'],
+      ['灵力','秘术与符箓耗灵力；脱战自回，过低则被动全失效'],
+      ['境界','每境分三期，三期合计抵一次晋升'],
+      ['邪修','杀怪升修为但降理智，归零即死'],
       ['ESC','暂停或继续；暂停时按 Q 放弃本局'],
-      ['小地图','橙=有妖 · 白=已清空 · 淡=未去过 · 金=楼梯/Boss'],
-      ['道具栏','6格；丹药每格9个，符箓一张占一格；滚轮切换，R使用'],
-      ['关于','点击任意处关闭本说明，游戏继续']
+      ['小地图','橙=有妖 · 白=已清 · 淡=未去过 · 金=楼梯'],
+      ['道具栏','6格；丹药每格9个，符箓一张一格'],
+      ['关于','点击任意处关闭，游戏继续']
     ];
     // 内容比一屏多，单栏挤不下，改两栏排：键名一列、说明自动折行
     const colGap=14;
     const colW=(pw-34-colGap)/2;
     const keyW=34;
-    const lineH=11.5;
-    const topY=py+40,bottomY=py+ph-26;
+    const lineH=13;
+    const topY=py+42,bottomY=py+ph-26;
     const wrapText=(txt,width)=>{
       const out=[];let cur='';
       for(const ch of txt){
@@ -6352,7 +6727,7 @@ function renderRun(g){
     ctx.font=font(8);
     const entries=lines.map(ln=>({key:ln[0],body:wrapText(ln[1],colW-keyW-4)}));
     // 选一个让两栏高度最接近的断点，别一栏拖到底、一栏空一半
-    const hOf=(arr)=>arr.reduce((a,e)=>a+e.body.length*lineH+3,0);
+    const hOf=(arr)=>arr.reduce((a,e)=>a+e.body.length*lineH+4,0);
     let best=1,bestDiff=1e9;
     for(let i=1;i<entries.length;i++){
       const d=Math.abs(hOf(entries.slice(0,i))-hOf(entries.slice(i)));
@@ -6368,7 +6743,7 @@ function renderRun(g){
         ctx.fillText(e.key,x,y);
         ctx.font=font(8);ctx.fillStyle='#d8d2c4';
         e.body.forEach((ln2,li)=>ctx.fillText(ln2,li===0?x+keyW:x,y+li*lineH));
-        y+=e.body.length*lineH+3;
+        y+=e.body.length*lineH+4;
       }
     });
     drawTextCenter('九层妖塔：每层斩杀守关者才出现楼梯，第3/6/9层为大妖王，斩杀妖祖即飞升',py+ph-16,'#8a8496',8);
