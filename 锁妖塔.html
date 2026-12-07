@@ -13,7 +13,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;background:#0a0a12;
 #minimap{width:128px;height:64px;flex:none;margin-left:14px;background:#0b0a10;border:2px solid #6f5f42;box-sizing:border-box;image-rendering:pixelated;box-shadow:inset 0 0 0 1px #181320}
 .hudLine{display:flex;align-items:center;height:25px;white-space:nowrap}
 .hudLine:first-child{gap:0}
-.hudLine:last-child{gap:20px;margin-top:2px}
+.hudLine:last-child{gap:15px;margin-top:2px}
 .hudLine:first-child>*{margin-left:14px}
 .hudLine:first-child>*:first-child{margin-left:0}
 .hudLine:first-child>.cJade,.hudLine:first-child>.cPlain{border-left:1px solid #3b3247;padding-left:14px}
@@ -24,12 +24,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;background:#0a0a12;
 .hudLine:last-child>span b.cHp{color:#f0b8a2}
 .hpbar{display:inline-block;position:relative;background:#2a1519;border:1px solid #6d3b3b;height:16px;width:190px;box-sizing:border-box;vertical-align:middle;border-radius:2px;box-shadow:inset 0 1px 4px rgba(0,0,0,.65)}
 .hpbar i{display:block;height:100%;background:linear-gradient(180deg,#e86363 0%,#b83030 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.28);border-radius:1px}
-#itemBar{display:none;flex:none;width:960px;box-sizing:border-box;background:linear-gradient(180deg,#1a1624 0%,#100d17 100%);border:2px solid #6f5f42;border-top:none;padding:6px 10px 8px;font-family:"Microsoft YaHei","PingFang SC",sans-serif;user-select:none;align-items:center;justify-content:center;gap:7px}
+#itemBar{display:none;position:relative;flex:none;width:960px;box-sizing:border-box;background:linear-gradient(180deg,#1a1624 0%,#100d17 100%);border:2px solid #6f5f42;border-top:none;padding:6px 10px 8px;font-family:"Microsoft YaHei","PingFang SC",sans-serif;user-select:none;align-items:center;justify-content:center;gap:7px}
+#itemTip{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:286px;font:13px "Microsoft YaHei","PingFang SC",sans-serif;color:#d8d2c4;line-height:1.35;pointer-events:none;white-space:normal}
+#itemTip b{color:#f0e0b0}
 .itemSlot{position:relative;width:52px;height:52px;box-sizing:border-box;background:rgba(30,26,40,0.92);border:2px solid #5a5040;border-radius:4px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:border-color .12s,background .12s}
 .itemSlot:hover{border-color:#9a8a60}
 .itemSlot.sel{background:rgba(232,200,96,0.20);border-color:#ffd76a;box-shadow:0 0 8px rgba(232,200,96,0.35)}
 .itemSlot img{max-width:38px;max-height:38px;image-rendering:pixelated;pointer-events:none}
 .itemSlot .num{position:absolute;right:3px;bottom:1px;font:bold 12px "Microsoft YaHei",sans-serif;color:#fff;text-shadow:1px 1px 2px #000;pointer-events:none}
+.itemSlot .glyph{font:bold 22px "KaiTi","STKaiti","Microsoft YaHei",serif;line-height:1;pointer-events:none;text-shadow:1px 1px 0 rgba(0,0,0,0.55)}
 .itemSlot .key{position:absolute;left:4px;top:1px;font:9px "Microsoft YaHei",sans-serif;color:#8a8496;pointer-events:none}
 .itemSlot.sel .key{color:#e8c860}
 </style>
@@ -790,17 +793,19 @@ initHudDom();
 const itemSlots=[];
 function initItemBarDom(){
   const bar=document.getElementById('itemBar');if(!bar)return;
+  const tip=document.createElement('div');tip.id='itemTip';bar.appendChild(tip);
   for(let i=0;i<ITEM_SLOTS;i++){
     const d=document.createElement('div');d.className='itemSlot';
     const k=document.createElement('span');k.className='key';k.textContent=''+(i+1);
     const im=document.createElement('img');im.style.display='none';
     const n=document.createElement('span');n.className='num';n.style.display='none';
-    d.appendChild(k);d.appendChild(im);d.appendChild(n);bar.appendChild(d);
+    const gl=document.createElement('span');gl.className='glyph';gl.style.display='none';
+    d.appendChild(k);d.appendChild(im);d.appendChild(gl);d.appendChild(n);bar.appendChild(d);
     d.addEventListener('click',()=>{
       if(scene!=='run'||!game||paused||game.meditate||game.showHelp)return;
       if(game.player.selItem!==i){game.player.selItem=i;beep(520,0.04,'triangle',0.03)}
     });
-    itemSlots.push({el:d,img:im,num:n});
+    itemSlots.push({el:d,img:im,num:n,glyph:gl});
   }
 }
 function updateItemBar(g){
@@ -810,10 +815,38 @@ function updateItemBar(g){
     const s=itemSlots[i],it=p.items&&p.items[i],sel=i===(p.selItem||0);
     if(s.el._sel!==sel){s.el.classList.toggle('sel',sel);s.el._sel=sel}
     const def=it&&it.count>0&&ITEM_DEFS[it.type]?ITEM_DEFS[it.type]:null;
-    const im=def&&IMG[def.img],src=im&&im.src?im.src:'';
+    const im=def&&def.img?IMG[def.img]:null,src=im&&im.src?im.src:'';
     if(s.img._src!==src){s.img._src=src;s.img.src=src;s.img.style.display=src?'block':'none'}
+    // 没有贴图的道具（符箓）用字符顶上，颜色跟着阶位走
+    const isFulu=!!(it&&it.type==='fulu');
+    const glyph=isFulu?'符':'';
+    if(s.glyph._t!==glyph){s.glyph._t=glyph;s.glyph.textContent=glyph;s.glyph.style.display=glyph?'block':'none'}
+    if(isFulu){
+      const gc=mishuTier(it.mid).color;
+      if(s.glyph._c!==gc){s.glyph._c=gc;s.glyph.style.color=gc}
+    }
     const num=it&&it.count>0?String(it.count):'';
     if(s.num._v!==num){s.num._v=num;s.num.textContent=num;s.num.style.display=num?'block':'none'}
+  }
+  // 说明放在道具栏左边的空处：这里地方宽，符箓的长名字不会把顶部数值栏挤爆
+  const tip=document.getElementById('itemTip');
+  if(tip){
+    const cur=p.items&&p.items[p.selItem||0];
+    let txt='道具栏空 · 滚轮切换';
+    let col='#9b93a6';
+    if(cur&&cur.count>0){
+      if(cur.type==='fulu'){
+        const need=JINGJIE[cur.r]?JINGJIE[cur.r].name:''; 
+        const ok=(g.realm||0)>=(cur.r||0);
+        txt=fuluName(cur)+' · 余'+cur.count+'次 · '+(ok?'R 激发':'境界不足，须'+need+'期');
+        col=mishuTier(cur.mid).color;
+      }else if(ITEM_DEFS[cur.type]){
+        txt=ITEM_DEFS[cur.type].name+' ×'+cur.count+' · R 使用';
+        col=ITEM_DEFS[cur.type].color;
+      }
+    }
+    if(tip._v!==txt){tip._v=txt;tip.textContent=txt}
+    if(tip._c!==col){tip._c=col;tip.style.color=col}
   }
 }
 function hudText(id,v){const el=hudEls[id];if(el&&el._v!==v){el.textContent=v;el._v=v}}
@@ -837,7 +870,16 @@ function updateHudDom(g){
   hudText('hpStatText',Math.ceil(p.hp)+'/'+p.hpMax);
   hudText('shenhunText',''+meta.shenhun);
   const selIt=(p.items&&p.items[p.selItem||0])||null;
-  hudText('pillText',selIt?ITEM_DEFS[selIt.type].name+' ×'+selIt.count+'（滚轮切换 · R使用）':'道具栏空（滚轮切换）');
+  let itemLabel='道具栏空（滚轮切换）';
+  if(selIt){
+    if(selIt.type==='fulu'){
+      const ok=(g.realm||0)>=(selIt.r||0);
+      itemLabel=mishuName(selIt.mid)+' '+selIt.count+'/3';
+    }else if(ITEM_DEFS[selIt.type]){
+      itemLabel=ITEM_DEFS[selIt.type].name+' ×'+selIt.count;
+    }
+  }
+  hudText('pillText',itemLabel);
   hudText('dashText',p.dashCd>0?'瞬身 '+p.dashCd.toFixed(1)+'s':'瞬身就绪');
   const mActs=mishuActives();
   hudText('mishuText',mActs.length?mActs.length+'式 · 1-6/Tab':'无');
@@ -1500,14 +1542,15 @@ function cellClearRects(r,c,doors){
 // 房间玩法类型：参照以撒的房间规则来区分，而不只是改敌人数量
 // special 字段决定房间的特殊规则；障碍摆放统一使用用户设计的 ROOM_LAYOUTS
 const ROOM_TYPES=[
-  {id:'normal',   name:'寻常石室',weight:4,  special:'normal',   enemies:[3,5],chest:0.3, hpMul:1,   dmgMul:1},
-  {id:'maze',     name:'乱石迷阵',weight:2,  special:'normal',   enemies:[2,4],chest:0.35,hpMul:1,   dmgMul:1},
-  {id:'swarm',    name:'群妖巢穴',weight:2,  special:'normal',   enemies:[6,8],chest:0.3, hpMul:0.7, dmgMul:0.85},
-  {id:'elite',    name:'妖将驻守',weight:2,  special:'normal',   enemies:[2,2],chest:1,   hpMul:1.9, dmgMul:1.4},
-  {id:'treasure', name:'丹房宝库',weight:2,  special:'treasure', enemies:[0,1],chest:2,   hpMul:1,   dmgMul:1},
+  // chest：宝箱只在丹房宝库出现，且每层只有一个（其余房间一律 0）
+  {id:'normal',   name:'寻常石室',weight:4,  special:'normal',   enemies:[3,5],chest:0,   hpMul:1,   dmgMul:1},
+  {id:'maze',     name:'乱石迷阵',weight:2,  special:'normal',   enemies:[2,4],chest:0,   hpMul:1,   dmgMul:1},
+  {id:'swarm',    name:'群妖巢穴',weight:2,  special:'normal',   enemies:[6,8],chest:0,   hpMul:0.7, dmgMul:0.85},
+  {id:'elite',    name:'妖将驻守',weight:2,  special:'normal',   enemies:[2,2],chest:0,   hpMul:1.9, dmgMul:1.4},
+  {id:'treasure', name:'丹房宝库',weight:2,  special:'treasure', enemies:[0,1],chest:1,   hpMul:1,   dmgMul:1},
   {id:'shop',     name:'云游货栈',weight:1.6,special:'shop',     enemies:[0,0],chest:0,   hpMul:1,   dmgMul:1},
-  {id:'challenge',name:'试炼斗场',weight:1.8,special:'challenge',enemies:[0,0],chest:2,   hpMul:1,   dmgMul:1},
-  {id:'curse',    name:'诅咒凶室',weight:1.5,special:'curse',    enemies:[2,3],chest:2,   hpMul:1.1, dmgMul:1.1},
+  {id:'challenge',name:'试炼斗场',weight:1.8,special:'challenge',enemies:[0,0],chest:0,   hpMul:1,   dmgMul:1},
+  {id:'curse',    name:'诅咒凶室',weight:1.5,special:'curse',    enemies:[2,3],chest:0,   hpMul:1.1, dmgMul:1.1},
   {id:'sacrifice',name:'血祭之地',weight:1.5,special:'sacrifice',enemies:[1,2],chest:0,   hpMul:1,   dmgMul:1},
   {id:'empty',    name:'清静石室',weight:1.5,special:'empty',    enemies:[0,0],chest:0,   hpMul:1,   dmgMul:1}
 ];
@@ -1696,6 +1739,15 @@ function breakObst(g,o){
     let type=rr<0.4?'jade':rr<0.62?'wudao':rr<0.84?'pill':'lingshi';
     g.pickups.push({type:type,x:cx,y:cy,vx:rand(-45,45),vy:rand(-45,45),t:14});
   }
+}
+
+// 点是否落在这一间房自己的地板上（多格房按格判，L 形的缺口不算）
+function roomHasPoint(r,x,y){
+  const cs=(r&&r.cells)||[{x:r.gx,y:r.gy}];
+  for(const c of cs){
+    if(x>c.x*CELL_W+WALL&&x<(c.x+1)*CELL_W-WALL&&y>c.y*CELL_H+WALL&&y<(c.y+1)*CELL_H-WALL)return true;
+  }
+  return false;
 }
 
 function freeSpot(g,r,margin){
@@ -1950,8 +2002,11 @@ function genFloor(g){
   }
   const weekMul=(1+0.55*(g.week-1))*(1+0.10*(g.floor-1))*floorStrMul(g.floor);
   const putChest=(r)=>{
-    for(let t=0;t<12;t++){
+    for(let t=0;t<16;t++){
       const pos=freeSpot(g,r,50);
+      // freeSpot 只保证踩在地板上：L 形房的包围盒缺口可能是邻房的地，
+      // 宝箱掉进别人屋里就找不着了，所以要按本房自己的格子再验一遍
+      if(!roomHasPoint(r,pos.x,pos.y))continue;
       if(g.chests.every(c=>dist(c,pos)>34)){
         g.chests.push({x:pos.x,y:pos.y,open:false,flash:0});
         return;
@@ -2001,10 +2056,6 @@ function genFloor(g){
     if(sp==='curse'){
       g.pickups.push({type:'pill',x:r.cx-30,y:r.cy-46,vx:0,vy:0,t:9999});
     }
-  }
-  if(!isBoss&&spawnable.length&&Math.random()<0.8){
-    const r=pick(spawnable.filter(x=>!x.bossRoom&&x.roomType&&x.roomType.special!=='shop'));
-    if(r)putChest(r);
   }
 }
 
@@ -3113,30 +3164,97 @@ function dropMishu(g,x,y){
   return true;
 }
 
-function dropLoot(g,x,y,fromChest){
-  if(fromChest){
-    g.pickups.push({type:'pill',x:x,y:y,vx:0,vy:0,t:20});
-    g.pickups.push({type:'lingshi',amount:randi(8,15),x:x+rand(-20,20),y:y+rand(-12,12),vx:rand(-40,40),vy:rand(-40,40),t:20});
-    // 宝箱8%概率出功法卷轴（境界全随机）
-    if(Math.random()<0.08&&JINGJIE.length){
-      dropGongfa(g,x+rand(-12,12),y+rand(-12,12),0,0,20);
-    }
-    // 宝箱10%概率出秘术卷轴
-    if(Math.random()<0.10)dropMishu(g,x+rand(-12,12),y+rand(-12,12));
-    // 宝箱10%概率出清心丹
-    if(Math.random()<0.10){
-      g.pickups.push({type:'qingxin',x:x+rand(-12,12),y:y+rand(-12,12),vx:0,vy:0,t:20});
-    }
-    return;
+// 血祭坛的献祭所得：站在祭坛上每隔 2.2 秒掉一次，所以给得比宝箱散、比宝箱勤
+function altarLoot(g,x,y){
+  g.pickups.push({type:'pill',x:x,y:y,vx:0,vy:0,t:20});
+  g.pickups.push({type:'lingshi',amount:randi(8,15),x:x+rand(-20,20),y:y+rand(-12,12),vx:rand(-40,40),vy:rand(-40,40),t:20});
+  if(Math.random()<0.08&&JINGJIE.length)dropGongfa(g,x+rand(-12,12),y+rand(-12,12),0,0,20);
+  if(Math.random()<0.10)dropMishu(g,x+rand(-12,12),y+rand(-12,12));
+  if(Math.random()<0.10)g.pickups.push({type:'qingxin',x:x+rand(-12,12),y:y+rand(-12,12),vx:0,vy:0,t:20});
+}
+
+// ===== 宝箱（只在丹房宝库出现，每层一个） =====
+// 固定掉一小堆灵石；此外四选一：三份道具 / 一份功法 / 一份秘术 / 一大堆灵石。
+// 越稀有的东西权重越低：秘术比功法少见，符箓比丹药少见，符箓里境界越高的越难见。
+const CHEST_BRANCH=[
+  {id:'items',  w:46},   // 三份道具
+  {id:'gongfa', w:16},   // 一份功法
+  {id:'mishu',  w:12},   // 一份秘术
+  {id:'lingshi',w:26}    // 一大堆灵石
+];
+const CHEST_ITEM_POOL=[
+  {id:'pill',   w:52},
+  {id:'qingxin',w:32},
+  {id:'fulu',   w:16}
+];
+function pickWeighted(list){
+  let tot=0;for(const o of list)tot+=o.w;
+  let r=Math.random()*tot;
+  for(const o of list){r-=o.w;if(r<=0)return o}
+  return list[list.length-1];
+}
+// 符箓境界：最低金丹（境界索引 2），同境界最常见，往上每差一境权重约减半
+function rollFuluRealm(g){
+  const base=Math.max(2,(g&&g.realm)||0);
+  const ws=[46,26,15,8,4,2];
+  const pool=[];
+  for(let i=0;i<ws.length;i++){
+    const r=base+i;
+    if(r>JINGJIE.length-1)break;
+    pool.push({id:r,w:ws[i]});
   }
-  if(Math.random()<0.12)g.pickups.push({type:'pill',x:x,y:y,vx:0,vy:0,t:12});
+  if(!pool.length)pool.push({id:JINGJIE.length-1,w:1});
+  return pickWeighted(pool).id;
+}
+// 造一张符箓：封一条该境界的主动秘术，可用三次，第三次用完化灰
+function makeFulu(g,realm){
+  const r=realm===undefined?rollFuluRealm(g):realm;
+  let pool=MISHU.filter(m=>m.ty==='a'&&mishuImpl(m)&&MISHU_FX[m.id]&&m.r===r);
+  if(!pool.length)pool=MISHU.filter(m=>m.ty==='a'&&mishuImpl(m)&&MISHU_FX[m.id]&&m.r<=r);
+  if(!pool.length)return null;
+  const m=pick(pool);
+  return {type:'fulu',mid:m.id,r:m.r,count:3};
+}
+function fuluName(it){
+  if(!it)return '符箓';
+  const n=mishuName(it.mid);
+  const nm=n.slice(-1)==='符'?n:n+'符';
+  return (JINGJIE[it.r]?JINGJIE[it.r].name+'·':'')+nm;
+}
+function chestLoot(g,x,y){
+  const drop=(o)=>g.pickups.push(Object.assign({vx:rand(-48,48),vy:rand(-34,34),t:24},o));
+  // 一、必得：一小堆灵石
+  drop({type:'lingshi',amount:randi(6,12),x:x+rand(-18,18),y:y+rand(-8,8)});
+  // 二、主掉落四选一
+  const br=pickWeighted(CHEST_BRANCH).id;
+  if(br==='gongfa'){
+    dropGongfa(g,x+rand(-10,10),y+rand(-10,10),rand(-30,30),rand(-30,30),24);
+  }else if(br==='mishu'){
+    // 秘术全修完时改成一大笔灵石，免得开出一个空箱
+    if(!dropMishu(g,x+rand(-10,10),y+rand(-10,10)))drop({type:'lingshi',amount:randi(45,85),x:x,y:y});
+  }else if(br==='lingshi'){
+    drop({type:'lingshi',amount:randi(45,85),x:x,y:y});
+  }else{
+    for(let i=0;i<3;i++){
+      const px=x+rand(-22,22),py=y+rand(-20,20);
+      const it=pickWeighted(CHEST_ITEM_POOL).id;
+      if(it==='fulu'){
+        const f=makeFulu(g);
+        drop(f?Object.assign(f,{x:px,y:py}):{type:'qingxin',x:px,y:py});
+      }else{
+        drop({type:it,x:px,y:py});
+      }
+    }
+  }
 }
 
 // ===== 道具栏：6格，同类道具一格最多9个；滚轮切换，R使用当前格 =====
 const ITEM_SLOTS=6;
 const ITEM_DEFS={
   pill:{name:'气血丹',cap:9,img:'pill',color:'#ff8888'},
-  qingxin:{name:'清心丹',cap:9,img:'qingxin',color:'#7fe0b0'}
+  qingxin:{name:'清心丹',cap:9,img:'qingxin',color:'#7fe0b0'},
+  // 符箓：一格里只放一张，不叠加；count 记的是还能激发几次
+  fulu:{name:'符箓',cap:1,img:'fulu',color:'#e8c860',noStack:true}
 };
 const PILL_HEAL=20;
 const QINGXIN_HEAL=10;   // 清心丹回气血（非邪修时）
@@ -3145,6 +3263,12 @@ function addItem(g,type){
   const it=g.player.items;
   for(let i=0;i<ITEM_SLOTS;i++)if(it[i]&&it[i].type===type&&it[i].count<def.cap){it[i].count++;return true}
   for(let i=0;i<ITEM_SLOTS;i++)if(!it[i]){it[i]={type,count:1};return true}
+  return false;
+}
+// 符箓不走叠加：一张一格，塞不下就拾不起来
+function addFulu(g,f){
+  const it=g.player.items;
+  for(let i=0;i<ITEM_SLOTS;i++)if(!it[i]){it[i]={type:'fulu',mid:f.mid,r:f.r||2,count:f.count||3};return true}
   return false;
 }
 
@@ -3184,6 +3308,17 @@ function applyPickup(g,pk){
     sndPick();
     return true;
   }
+  if(pk.type==='fulu'){
+    const f={type:'fulu',mid:pk.mid,r:pk.r||2,count:pk.count||3};
+    if(!addFulu(g,f)){
+      g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.1,text:'道具栏已满，此符无处安放',color:'#ffbb88'});
+      beep(160,0.1,'square',0.05);
+      return false;
+    }
+    g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.4,text:'拾得'+fuluName(f),color:mishuTier(f.mid).color});
+    sndPick();
+    return true;
+  }
   if(pk.type==='qingxin'||pk.type==='pill'){
     const def=ITEM_DEFS[pk.type];
     if(!addItem(g,pk.type)){
@@ -3199,6 +3334,35 @@ function applyPickup(g,pk){
   return true;
 }
 
+// 激发符箓：不占秘术冷却，只烧次数；烧完三次，符纸化灰
+function useFulu(g,slot){
+  const p=g.player,it=p.items[slot];
+  if(!it||it.type!=='fulu')return;
+  const m=MISHU_BY_ID[it.mid],fn=MISHU_FX[it.mid];
+  if(!m||!fn){
+    p.items[slot]=null;
+    g.fx.push({type:'text',x:p.x,y:p.y-16,t:1.2,text:'符中灵气已散',color:'#c8c0a8'});
+    return;
+  }
+  if((g.realm||0)<(it.r||0)){
+    g.fx.push({type:'text',x:p.x,y:p.y-16,t:1.2,text:'境界不足 · 须'+JINGJIE[it.r].name+'期方可激发',color:'#ff8888'});
+    beep(160,0.1,'square',0.05);
+    return;
+  }
+  const ok=fn(g,m);
+  if(ok===false)return;
+  it.count--;
+  const col=mishuTier(it.mid).color;
+  g.fx.push({type:'ring',x:p.x,y:p.y-6,r:4,max:28,color:col,t:0.4});
+  if(it.count<=0){
+    p.items[slot]=null;
+    g.fx.push({type:'text',x:p.x,y:p.y-30,t:1.4,text:fuluName(it)+' 化灰',color:'#d8c8a0'});
+  }else{
+    g.fx.push({type:'text',x:p.x,y:p.y-30,t:1.2,text:m.n+' · 余 '+it.count+' 次',color:col});
+  }
+  beep(900,0.16,'sine',0.06);
+}
+
 // 使用当前选中格的道具
 function useItem(g){
   const pl=g.player,slot=pl.selItem||0,it=pl.items[slot];
@@ -3207,6 +3371,7 @@ function useItem(g){
     beep(160,0.1,'square',0.05);
     return;
   }
+  if(it.type==='fulu'){useFulu(g,slot);return}
   const def=ITEM_DEFS[it.type];
   if(it.type==='pill'&&pl.hp>=pl.hpMax){
     g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:0.9,text:'气血已满',color:'#c8c0a8'});
@@ -4051,7 +4216,7 @@ function applyTerrain(g,dt){
     p.hp-=9*dt;
     if(g.altarTick>2.2){
       g.altarTick=0;
-      dropLoot(g,p.x,p.y,true);
+      altarLoot(g,p.x,p.y);
       g.fx.push({type:'text',x:p.x,y:p.y-18,t:1.2,text:'献祭得赐',color:'#ff77aa'});
       beep(520,0.2,'triangle',0.06);
     }
@@ -4238,9 +4403,14 @@ function updateRun(g,dt){
         beep(140,0.3,'sawtooth',0.08);
       }
     }
+    // 试炼斗场：踏进门就开打。宝箱已收归丹房宝库，试炼不能再靠开箱触发
+    if(cur.roomType&&cur.roomType.special==='challenge'&&!cur.challengeStarted&&!cur.cleared){
+      cur.challengeStarted=true;cur.cleared=false;
+      startChallengeWave(g,cur,1);
+    }
   }
   followCam(g,dt);
-  // 凡是房里有妖物就锁门开打（诅咒房、血祭房也会刷怪）；静室、商店、试炼房开箱前除外
+  // 凡是房里有妖物就锁门开打（诅咒房、血祭房也会刷怪）；静室、商店、试炼房（试炼一进门就自己锁）除外
   const sp=cur&&cur.roomType?cur.roomType.special:null;
   const needsFight=cur&&!cur.cleared&&!['shop','empty','challenge'].includes(sp)&&g.enemies.some(e=>!e.dead&&e.room===cur);
   if(needsFight&&!cur.cleared&&!cur.locked&&g.enemies.some(e=>!e.dead&&e.room===cur)){
@@ -4618,15 +4788,9 @@ function updateRun(g,dt){
       if(keys['e']&&!g._eHeld){
         g._eHeld=true;
         c.open=true;c.flash=0.5;
-        dropLoot(g,c.x,c.y,true);
+        chestLoot(g,c.x,c.y);
         g.pickups.push({type:'wudao',x:c.x+rand(-12,12),y:c.y+rand(-12,12),vx:0,vy:0,t:20});
         sndDoor();
-        // 挑战房：开箱即落下结界，刷出一波妖物，清完才算过关
-        const room=g.rooms.find(r=>p.x>r.x&&p.x<r.x+r.w&&p.y>r.y&&p.y<r.y+r.h);
-        if(room&&room.roomType&&room.roomType.special==='challenge'&&!room.challengeStarted){
-          room.challengeStarted=true;room.cleared=false;
-          startChallengeWave(g,room,1);
-        }
       }
     }
   }
@@ -5889,6 +6053,22 @@ function renderRun(g){
         ctx.moveTo(pk.x,pk.y-4+bob);ctx.lineTo(pk.x+3,pk.y+bob);
         ctx.lineTo(pk.x,pk.y+4+bob);ctx.lineTo(pk.x-3,pk.y+bob);
         ctx.closePath();ctx.fill();
+      }else if(pk.type==='fulu'){
+        // 符箓：一张黄纸，上下压阶位色的边，中间朱砂符胆
+        const col=mishuTier(pk.mid).color;
+        const hw=7,hh=18,ty=pk.y-hh+4+bob;
+        ctx.fillStyle='rgba(30,20,10,0.55)';
+        ctx.fillRect(pk.x-hw-1,ty-1,hw*2+2,hh+2);
+        ctx.fillStyle='#f6e8bc';
+        ctx.fillRect(pk.x-hw,ty,hw*2,hh);
+        ctx.fillStyle=col;
+        ctx.fillRect(pk.x-hw,ty,hw*2,2);
+        ctx.fillRect(pk.x-hw,ty+hh-2,hw*2,2);
+        ctx.fillStyle='#c84040';
+        ctx.fillRect(pk.x-3,ty+5,6,2);
+        ctx.fillRect(pk.x-1,ty+3,2,9);
+        ctx.fillRect(pk.x-4,ty+9,8,1);
+        if(pk.near)drawTextWorld(fuluName(pk),pk.x,pk.y-hh-6,col,7);
       }else if(pk.type==='gongfa'||isMis){
         const ac=isMis?mishuTier(pk.mid):(GONGFA_ATTR.find(a=>a.key===(pk.gfid?gongfaAttr(pk.gfid):'jin'))||{color:'#c79bff'});
         const hw=8,hh=20,ty=pk.y-hh+4+bob;
@@ -6129,51 +6309,67 @@ function renderRun(g){
     ctx.lineWidth=1;
     drawTextCenter('操 作 说 明',py+24,'#ffe9a8',15,true);
     const lines=[
-      ['WASD / 方向键','移动角色'],
+      ['WASD','移动角色；方向键同样可用'],
       ['鼠标','瞄准，按住左键连发飞剑'],
-      ['空格','瞬身闪避（约2秒冷却）'],
-      ['R','使用当前道具：气血丹回20气血，清心丹回理智或气血'],
-      ['滚轮','切换底部道具栏格子，也可直接点击格子'],
+      ['空格','瞬身闪避，约 2 秒冷却'],
+      ['R','使用当前道具：气血丹回气血，清心丹回理智，符箓激发其中法术'],
+      ['滚轮','切换道具格，也可直接点击格子'],
       ['E','开宝箱 / 商店购买 / 上下楼梯'],
-      ['T','脱战后随时参悟：消耗悟道值答题，圆满后修炼'],
-      ['1-4','参悟答题时选答，也可直接点击选项'],
-      ['Tab','呼出法诀盘：时间放慢，滚轮翻页，点击卡片施放；1-6 为快捷位'],
-      ['M','秘术图鉴：按通用与六系查阅，未参悟的条目以？显示'],
-      ['秘术','与功法同一套参悟流程，脱战即可；修成弹介绍卡，永久生效、跨局带入'],
-      ['B','参悟面板内按 B 手动突破境界'],
-
-      ['灵石','本局货币，打妖开箱获得，死亡清空，用于云游客栈购物与修炼功法'],
-      ['魂玉','永久货币，死亡保留，在轮回殿兑换永久强化'],
+      ['T','脱战随时参悟，答题攒进度，圆满后修炼；答题按 1-4 或点击选项'],
+      ['Tab','法诀盘：时间放慢、滚轮翻页、点击卡片施放；1-6 为快捷位'],
+      ['M','秘术图鉴：按通用与六系查阅，未参悟以？显示'],
+      ['B','参悟面板内手动突破境界'],
+      ['灵石','本局货币，打妖开箱获得，死亡清空，用于购物与修炼'],
+      ['魂玉','永久货币，死亡保留，轮回殿兑换永久强化'],
       ['悟道值','永久保留，参悟功法与秘术消耗，杀妖获得'],
-      ['功法','守将与大妖王必爆，宝箱8%，小妖0.6%，商店12%；境界属性全随机'],
-      ['秘术','守将与妖王60%，宝箱10%，小妖1%；阶位与条目全随机，越高阶越难见'],
-      ['境界','圆满功法修炼后按 B 手动突破，全属性大幅增幅；死亡或飞升均清零'],
-      ['邪修','杀怪升修为但降理智，理智低于50%操作键混乱，归零即死；清心丹可回复'],
+      ['功法','守将与妖王必爆，小妖0.6%，商店12%；境界属性全随机'],
+      ['秘术','守将与妖王60%，小妖1%；脱战参悟，修成永久生效、跨局带入'],
+      ['宝箱','只在丹房宝库，每层一个；必出灵石，另出三份道具、一份功法、一份秘术或一堆灵石'],
+      ['符箓','封着一条金丹以上秘术，可用三次，用完化灰；一格一张，境界不足不能激发'],
+      ['境界','圆满功法修炼后突破，全属性增幅；死亡或飞升均清零'],
+      ['邪修','杀怪升修为但降理智，低于50%操作混乱，归零即死'],
       ['ESC','暂停或继续；暂停时按 Q 放弃本局'],
       ['小地图','橙=有妖 · 白=已清空 · 淡=未去过 · 金=楼梯/Boss'],
-      ['道具栏','底部6格，每格最多9个同类道具；滚轮/点击切换，R使用'],
+      ['道具栏','6格；丹药每格9个，符箓一张占一格；滚轮切换，R使用'],
       ['关于','点击任意处关闭本说明，游戏继续']
     ];
-    // 说明文字自动折行，行距按面板高度自适应，避免横向或纵向溢出
-    const textMaxW=pw-128-30;
-    const rows=[];
-    ctx.font=font(9);
-    for(const ln of lines){
-      const parts=[];let cur='';
-      for(const ch of ln[1]){
-        if(ctx.measureText(cur+ch).width>textMaxW&&cur){parts.push(cur);cur=ch}
+    // 内容比一屏多，单栏挤不下，改两栏排：键名一列、说明自动折行
+    const colGap=14;
+    const colW=(pw-34-colGap)/2;
+    const keyW=34;
+    const lineH=11.5;
+    const topY=py+40,bottomY=py+ph-26;
+    const wrapText=(txt,width)=>{
+      const out=[];let cur='';
+      for(const ch of txt){
+        if(ctx.measureText(cur+ch).width>width&&cur){out.push(cur);cur=ch}
         else cur+=ch;
       }
-      if(cur)parts.push(cur);
-      parts.forEach((p,i)=>rows.push({label:i===0?ln[0]:'',text:p}));
-    }
-    const firstY=py+40,lastY=py+ph-26;
-    const step=rows.length>1?Math.min(13,(lastY-firstY)/(rows.length-1)):13;
+      if(cur)out.push(cur);
+      return out.length?out:[''];
+    };
     ctx.textAlign='left';
-    rows.forEach((r,i)=>{
-      const y=firstY+i*step;
-      if(r.label){ctx.font=font(9,true);ctx.fillStyle='#ffd070';ctx.fillText(r.label,px+20,y)}
-      ctx.font=font(9);ctx.fillStyle='#d8d2c4';ctx.fillText(r.text,px+128,y);
+    ctx.font=font(8);
+    const entries=lines.map(ln=>({key:ln[0],body:wrapText(ln[1],colW-keyW-4)}));
+    // 选一个让两栏高度最接近的断点，别一栏拖到底、一栏空一半
+    const hOf=(arr)=>arr.reduce((a,e)=>a+e.body.length*lineH+3,0);
+    let best=1,bestDiff=1e9;
+    for(let i=1;i<entries.length;i++){
+      const d=Math.abs(hOf(entries.slice(0,i))-hOf(entries.slice(i)));
+      if(d<bestDiff){bestDiff=d;best=i}
+    }
+    const cols=[entries.slice(0,best),entries.slice(best)];
+    cols.forEach((col,ci)=>{
+      const x=px+17+ci*(colW+colGap);
+      let y=topY;
+      for(const e of col){
+        if(y>bottomY)break;
+        ctx.font=font(8,true);ctx.fillStyle='#ffd070';
+        ctx.fillText(e.key,x,y);
+        ctx.font=font(8);ctx.fillStyle='#d8d2c4';
+        e.body.forEach((ln2,li)=>ctx.fillText(ln2,li===0?x+keyW:x,y+li*lineH));
+        y+=e.body.length*lineH+3;
+      }
     });
     drawTextCenter('九层妖塔：每层斩杀守关者才出现楼梯，第3/6/9层为大妖王，斩杀妖祖即飞升',py+ph-16,'#8a8496',8);
   }
