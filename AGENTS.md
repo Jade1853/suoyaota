@@ -83,6 +83,6 @@ git push
 
 - 主文件：`锁妖塔.html`，单文件网页游戏，图片全部 base64 内嵌，双击即玩，无外部依赖
 - `房间障碍设计器.html`：独立工具，导出房间布局 JSON 给游戏用
-- `题目（已整理）/题库.js`：233 道真人题库；参悟系统目前用 mock "1+1"，**是故意留的测试用，别当 bug 修**
-- 存档键：`suoyata_save_v1`（localStorage）
+- `题目（已整理）/题库.js`：233 道真人题库，已内嵌进 锁妖塔.html 的 `QUESTION_BANK`（`genMathQuestion(realm,g)` 按境界取题）；不再使用 mock 题目
+- 存档键：`suoyata_save_v1`（meta）与 `suoyata_slots_v1`（3 个局内存档槽）
 - 权威细节看《工作记录.md》「技术说明」那一节
