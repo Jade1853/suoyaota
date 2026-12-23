@@ -6292,33 +6292,72 @@ function roomAtWorld(g,x,y){
 }
 // 镜头对准当前房间：一屏一房的房间跟原来一样钉死不动；
 // 两格、L 形这种比屏幕大的房间才跟着人走，走到边缘就停在墙上，不露外面的黑
+// 多格房在原来「中心跟随 + 平滑缓动 + 逐房间切镜」上再加两级：
+//   3 级中心死区：焦点在屏幕中央方框内时镜头不挪，出框才把镜头推着走（分轴各判各的）；
+//   7 级瞄准偏移：镜头随准星方向偏一点，最多 CAM_AIM_MAX 像素，平滑过渡。
+// 偏移方向取屏幕鼠标相对屏幕中心的归一化方向（不是世界坐标），免得镜头一动、准星的世界点也跟着动。
+const CAM_DZ_X=70,CAM_DZ_Y=40;   // 死区半宽/半高（像素）：屏幕中央 140×80 的方框
+const CAM_AIM_MAX=36;            // 瞄准偏移最大像素（约屏宽 6%）
+const CAM_AIM_TAU=0.25;          // 瞄准偏移平滑时间常数（秒）
+function camBounds(r){
+  const bx=r.gx*CELL_W,by=r.gy*CELL_H;
+  const bw=r.w+WALL*2,bh=r.h+WALL*2;
+  return {bx:bx,by:by,maxX:Math.max(bx,bx+bw-VW),maxY:Math.max(by,by+bh-VH)};
+}
 function camTarget(g){
   const r=g&&g.curRoom;
   if(!r)return null;
-  const bx=r.gx*CELL_W,by=r.gy*CELL_H;
-  const bw=r.w+WALL*2,bh=r.h+WALL*2;
-  const maxX=bx+bw-VW,maxY=by+bh-VH;
+  const b=camBounds(r);
+  const bx=b.bx,by=b.by;
   const px=g.player?g.player.x:bx+VW/2,py=g.player?g.player.y:by+VH/2;
   return{
-    x:maxX>bx?clamp(px-VW/2,bx,maxX):bx,
-    y:maxY>by?clamp(py-VH/2,by,maxY):by
+    x:b.maxX>bx?clamp(px-VW/2,bx,b.maxX):bx,
+    y:b.maxY>by?clamp(py-VH/2,by,b.maxY):by
   };
 }
 function snapCam(g){
   const t=camTarget(g);
   if(!t)return;
+  g._camBaseX=t.x;g._camBaseY=t.y;
   g.camX=Math.round(t.x);g.camY=Math.round(t.y);
   g._camRoom=g.curRoom;
+  g._aimCamX=0;g._aimCamY=0;   // 换房、读档、重生：基准与偏移一起清零，别把上一间房的镜头带过来
 }
 function followCam(g,dt){
   const r=g&&g.curRoom;
   if(!r)return;
   if(g._camRoom!==r){snapCam(g);return}
-  const t=camTarget(g);
-  if(!t)return;
-  const k=Math.min(1,(dt||0)*9);
-  g.camX=Math.round(g.camX+(t.x-g.camX)*k);
-  g.camY=Math.round(g.camY+(t.y-g.camY)*k);
+  const b=camBounds(r),p=g.player;
+  const d=dt||0;
+  // 7 级：瞄准偏移（屏幕鼠标相对屏幕中心，归一化到 -1..1）
+  const ax=clamp((mouse.x-VW/2)/(VW/2),-1,1),ay=clamp((mouse.y-VH/2)/(VH/2),-1,1);
+  const kA=1-Math.exp(-d/CAM_AIM_TAU);
+  g._aimCamX=(g._aimCamX||0)+(ax*CAM_AIM_MAX-(g._aimCamX||0))*kA;
+  g._aimCamY=(g._aimCamY||0)+(ay*CAM_AIM_MAX-(g._aimCamY||0))*kA;
+  // 基准镜头（不含瞄准偏移）：3 级中心死区，横竖各判各的；瞄准偏移不参与死区判定，免得互相拽
+  let bx0=(g._camBaseX===undefined)?(b.maxX>b.bx?clamp((p?p.x:b.bx+VW/2)-VW/2,b.bx,b.maxX):b.bx):g._camBaseX;
+  let by0=(g._camBaseY===undefined)?(b.maxY>b.by?clamp((p?p.y:b.by+VH/2)-VH/2,b.by,b.maxY):b.by):g._camBaseY;
+  let tBX=bx0,tBY=by0;
+  if(b.maxX>b.bx){
+    const px=p?p.x:bx0+VW/2;
+    const off=px-(bx0+VW/2);
+    if(off>CAM_DZ_X)tBX=px-VW/2-CAM_DZ_X;
+    else if(off<-CAM_DZ_X)tBX=px-VW/2+CAM_DZ_X;
+    tBX=clamp(tBX,b.bx,b.maxX);
+  } else tBX=b.bx;
+  if(b.maxY>b.by){
+    const py=p?p.y:by0+VH/2;
+    const off=py-(by0+VH/2);
+    if(off>CAM_DZ_Y)tBY=py-VH/2-CAM_DZ_Y;
+    else if(off<-CAM_DZ_Y)tBY=py-VH/2+CAM_DZ_Y;
+    tBY=clamp(tBY,b.by,b.maxY);
+  } else tBY=b.by;
+  const k=1-Math.exp(-9*d);
+  g._camBaseX=bx0+(tBX-bx0)*k;
+  g._camBaseY=by0+(tBY-by0)*k;
+  // 最终镜头 = 基准 + 瞄准偏移，夹在房间内；单格房夹完仍是房间原点
+  g.camX=Math.round(clamp(g._camBaseX+g._aimCamX,b.bx,b.maxX));
+  g.camY=Math.round(clamp(g._camBaseY+g._aimCamY,b.by,b.maxY));
 }
 
 
