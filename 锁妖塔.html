@@ -1557,6 +1557,7 @@ const THEMES=[
 // 楼层分组：每三层一个阶段，复杂度与怪物强度阶梯上升
 function floorStage(f){return f<=3?0:f<=6?1:2}
 function floorStrMul(f){return [1.0,1.5,2.2][floorStage(f)]}
+function floorHpMul(f){return Math.pow(2.6,(f-1)/8)}   // 小怪/守卫连续层增，每层约 ×1.126（2026-12-24 数值方案C）
 function floorThemePool(f){return floorStage(f)===0?[0,1,2]:floorStage(f)===1?[3,4]:[5,6]}
 
 // 小怪种类池：按楼层逐步放开，2 层起出石魈，3 层起出阴魂，4 层起出雷符师
@@ -1656,11 +1657,11 @@ const ROOM_TYPES=[
   {id:'swarm',    name:'群妖巢穴',weight:2,  special:'normal',   enemies:[6,8],chest:0,   hpMul:0.7, dmgMul:0.85},
   {id:'elite',    name:'妖将驻守',weight:2,  special:'normal',   enemies:[2,2],chest:0,   hpMul:1.9, dmgMul:1.4},
   {id:'treasure', name:'丹房宝库',weight:2,  special:'treasure', enemies:[0,1],chest:1,   hpMul:1,   dmgMul:1},
-  {id:'shop',     name:'云游货栈',weight:1.6,special:'shop',     enemies:[0,0],chest:0,   hpMul:1,   dmgMul:1},
-  {id:'challenge',name:'试炼斗场',weight:1.8,special:'challenge',enemies:[0,0],chest:0,   hpMul:1,   dmgMul:1},
+  {id:'shop',     name:'云游货栈',weight:0.8,special:'shop',     enemies:[0,0],chest:0,   hpMul:1,   dmgMul:1},
+  {id:'challenge',name:'试炼斗场',weight:0.9,special:'challenge',enemies:[0,0],chest:0,   hpMul:1,   dmgMul:1},
   {id:'curse',    name:'诅咒凶室',weight:1.5,special:'curse',    enemies:[2,3],chest:0,   hpMul:1.1, dmgMul:1.1},
   {id:'sacrifice',name:'血祭之地',weight:1.5,special:'sacrifice',enemies:[1,2],chest:0,   hpMul:1,   dmgMul:1},
-  {id:'empty',    name:'清静石室',weight:1.5,special:'empty',    enemies:[0,0],chest:0,   hpMul:1,   dmgMul:1}
+  {id:'empty',    name:'清静石室',weight:0.75,special:'empty',    enemies:[0,0],chest:0,   hpMul:1,   dmgMul:1}
 ];
 // 障碍摆放统一使用上面的用户布局 ROOM_LAYOUTS，不再使用旧预设图案
 
@@ -2247,7 +2248,7 @@ function genFloor(g){
     r._lay=pickRoomLayout(r);
     r.obstacles=genObstacles(r,doors);
   }
-  const weekMul=(1+0.55*(g.week-1))*(1+0.10*(g.floor-1))*floorStrMul(g.floor);
+  const weekMul=(1+0.55*(g.week-1))*(1+0.10*(g.floor-1))*floorHpMul(g.floor);
   const putChest=(r)=>{
     // 丹房宝库：设计器里画了"宝匣位"就摆在那儿，否则摆在屋子正中
     if(r.roomType&&r.roomType.id==='treasure'){
@@ -2442,7 +2443,7 @@ function spawnBoss(g,x,y,room){
 }
 
 function spawnGuard(g,x,y,room){
-  const mul=(1+0.55*(g.week-1))*(1+0.10*(g.floor-1))*floorStrMul(g.floor);
+  const mul=(1+0.55*(g.week-1))*(1+0.10*(g.floor-1))*floorHpMul(g.floor);
   const t=pick(mobPool(g.floor));
   const base={
     bone:{hp:30,spd:85,r:9,dmg:12,color:'#d8d8e0'},
@@ -5297,6 +5298,8 @@ function updateRun(g,dt){
       if(keys['e']&&!(g._eHeld)){
         g._eHeld=true;
         g.floor++;
+        // 局内成长：每下一层玩家射速 +12.6%（数值方案C，与怪物层增同斜率）
+        p.rate*=1.126;
         // 涅槃：每层限一次，换层重置
         g.niepanUsed=0;
         if(g.floor>=FLOORS&&false){endRun(g,true);return}

@@ -45,7 +45,7 @@ const ROOM_TYPES = new Function('return ' + sliceAfter('const ROOM_TYPES=[', '['
 
 // ---------- 从游戏复刻的纯函数（与源码同式）----------
 function floorStage(f) { return f <= 3 ? 0 : f <= 6 ? 1 : 2; }
-function floorStrMul(f) { return [1.0, 1.5, 2.2][floorStage(f)]; }
+function floorStrMul(f) { return Math.pow(2.6, (f - 1) / 8); } // 与游戏 floorHpMul 一致（方案C连续层增）
 function mobPool(f) { const p = ['bone', 'fox', 'tree', 'evil']; if (f >= 2) p.push('stone'); if (f >= 3) p.push('ghost'); if (f >= 4) p.push('talisman'); if (f >= 6) p.push('stone', 'ghost'); if (f >= 8) p.push('talisman', 'ghost'); return p; }
 function weekMul(week, floor) { return (1 + 0.55 * (week - 1)) * (1 + 0.10 * (floor - 1)) * floorStrMul(floor); }
 
@@ -69,6 +69,7 @@ const FLOORS = 9;
 const ROOMS_PER_FLOOR = [5, 7];
 // 目标带（对齐视频口径 + 你这游戏的房间制）
 const TARGET = { ttkBand: [1.0, 2.5], opening: [1.2, 1.4], peakMax: 9, fullFracMax: 0.20 };
+const PLAYER_GROWTH = 0.126; // 方案C：每下一层玩家射速+12.6%，与怪物层增同斜率
 
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function pickW(list, rng) { let tot = 0; for (const x of list) tot += x.weight; let r = rng() * tot; for (const x of list) { r -= x.weight; if (r <= 0) return x; } return list[list.length - 1]; }
@@ -87,6 +88,7 @@ for (const pr of PROFILES) {
   for (let run = 0; run < RUNS_PER_PROFILE; run++) {
     for (let f = 1; f <= FLOORS; f++) {
       const wm = weekMul(pr.week, f);
+      const dpsF = dps * Math.pow(1 + PLAYER_GROWTH, f - 1);
       const nRooms = randi(ROOMS_PER_FLOOR[0], ROOMS_PER_FLOOR[1], rng);
       for (let ri = 0; ri < nRooms; ri++) {
         const rt = pickW(ROOM_TYPES, rng);
@@ -101,9 +103,9 @@ for (const pr of PROFILES) {
         for (let k = 0; k < n; k++) {
           const t = pool[Math.floor(rng() * pool.length)];
           const hp = ENEMY[t].hp * wm * rt.hpMul;
-          roomHP += hp; st.ttk.push(hp / dps);
+          roomHP += hp; st.ttk.push(hp / dpsF);
         }
-        st.clear.push(roomHP / dps);
+        st.clear.push(roomHP / dpsF);
         st.peak.push(n);
       }
     }
