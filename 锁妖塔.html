@@ -1357,7 +1357,11 @@ function sndBoom(scale){
 }
 
 const keys={};
+// F9 实时数值监控（调数值用，不影响玩法）
+let telemetryOn=false;
+const _tele={samples:[],peak:0,floor:-1};
 addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;keys[e.code]=true;
+  if(e.key==='F9'||e.code==='F9'){e.preventDefault();telemetryOn=!telemetryOn;_tele.samples.length=0;_tele.floor=-1;return}
   // 音效开关：哪个界面都认这个键，夜里玩或者不方便出声时随手关掉
   if(e.key.toLowerCase()==='v'&&!e.repeat){toggleSfx();e.preventDefault();return}
   if(e.key==='Tab')e.preventDefault();
@@ -5585,6 +5589,7 @@ function render(dt){
   else if(scene==='dead')renderDead();
   else if(scene==='win')renderWin();
   else if(scene==='slots')renderSlots(dt);
+  if(telemetryOn&&scene==='run'&&game)drawTelemetry(game,dt);
   if(scene==='run'&&paused&&(!game||!game.showHelp)){
     ctx.fillStyle='rgba(6,6,12,0.72)';
     ctx.fillRect(0,0,VW,VH);
@@ -5600,6 +5605,40 @@ function drawTextCenter(text,y,color,size,bold){
   ctx.textAlign='center';
   ctx.fillText(text,VW/2,y);
   ctx.textAlign='left';
+}
+
+// F9 数值监控面板：屏幕左下角一块半透明底，实时显示这一层的战斗数值
+function _teleWmul(g){return (1+0.55*(g.week-1))*(1+0.10*(g.floor-1))*[1.0,1.5,2.2][g.floor<=3?0:g.floor<=6?1:2]}
+function drawTelemetry(g){
+  const p=g.player; if(!p)return;
+  const now=performance.now()/1000;
+  _tele.samples.push({t:now,k:g.kills});
+  while(_tele.samples.length>2 && now-_tele.samples[0].t>5)_tele.samples.shift();
+  const a=_tele.samples[0], b=_tele.samples[_tele.samples.length-1];
+  const killRate=(b.k-a.k)/Math.max(0.5,b.t-a.t);
+  let alive=0,aliveHP=0;
+  for(const e of g.enemies){if(!e.dead){alive++;aliveHP+=Math.max(0,e.hp)}}
+  if(_tele.floor!==g.floor){_tele.floor=g.floor;_tele.peak=0}
+  _tele.peak=Math.max(_tele.peak,alive);
+  const dps=Math.max(1,pAtk(g)*p.rate*(1+(g.buffs?g.buffs.rate:0)));
+  const W=198,H=104,X=8,Y=VH-H-8;
+  ctx.save();
+  ctx.globalAlpha=0.84;ctx.fillStyle='#05070c';ctx.fillRect(X,Y,W,H);ctx.globalAlpha=1;
+  ctx.strokeStyle='rgba(120,200,255,0.55)';ctx.lineWidth=1;ctx.strokeRect(X+0.5,Y+0.5,W-1,H-1);
+  ctx.font=font(7,true);ctx.fillStyle='#8fe2ff';ctx.fillText('数值监控  F9 关闭',X+8,Y+13);
+  ctx.font=font(7,false);
+  const rows=[
+    ['周目 / 层', g.week+' - '+g.floor],
+    ['敌人 当前/峰值', alive+' / '+_tele.peak],
+    ['击杀 / 秒 (5s)', killRate.toFixed(2)],
+    ['玩家 DPS', Math.round(dps)],
+    ['剩余清怪', aliveHP>0?(aliveHP/dps).toFixed(1)+' s':'—'],
+    ['单怪 TTK(白骨)', (30*_teleWmul(g)/dps).toFixed(2)+' s'],
+    ['本层用时 / 血', g.time.toFixed(1)+'s  '+Math.round(p.hp)+'/'+p.hpMax],
+  ];
+  let yy=Y+26;
+  for(const it of rows){ctx.fillStyle='#8a93a8';ctx.fillText(it[0],X+8,yy);ctx.fillStyle='#e8f4ff';ctx.fillText(String(it[1]),X+98,yy);yy+=11;}
+  ctx.restore();
 }
 
 const menuMotes=[];
