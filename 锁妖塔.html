@@ -1758,18 +1758,16 @@ function layoutsForRoom(r){
 function pickRoomLayout(r){
   const cands=layoutsForRoom(r);
   if(!cands.length)return null;
-  const single=(r.cells||[]).length<=1;
   const id=r.roomType&&r.roomType.id;
   const has=(L,k)=>layoutList(L).some(o=>o.kind===k);
-  let use=cands;
-  // 商店只用画了老板的那套，丹房只用画了宝匣位的那套，普通房不拿这两类专用布局，
-  // 免得货栈长出宝箱、宝库站着老板
+  // 只有货栈、丹房这两类特殊房用“专用布局”（画了老板的套 / 画了宝匣位的套）。
+  // 普通房一律不吃这里的布局：单格房交回 genObstacles 里「按门洞挑用户 布局1-6」的兜底；
+  // 两格以上的长厅/回廊按 2026-12-24 用户要求不摆障碍，只留墙与过道。
+  let use=null;
   if(id==='shop')use=cands.filter(L=>has(L,'keeper'));
   else if(id==='treasure')use=cands.filter(L=>has(L,'chest'));
-  else use=cands.filter(L=>!has(L,'keeper')&&!has(L,'chest'));
-  // 单格房：只有放了新物件（装饰等）才改用它；旧的六套仍按门洞挑，归老逻辑
-  if(single&&id!=='shop'&&id!=='treasure')use=use.filter(layoutHasNewStuff);
-  return use.length?pick(use):null;
+  if(!use||!use.length)return null;
+  return pick(use);
 }
 // 这间房最终用哪套布局：缓存一份，免得老板用 A 套、商品用 B 套，对不上
 function roomLayout(r){
@@ -1815,6 +1813,8 @@ function genObstacles(r,doors){
   if(r.isStart)return[];
   if(r.roomType&&r.roomType.id==='treasure')return treasureObstacles(r);
   if(r.roomType&&r.roomType.id==='shop')return shopObstacles(r);
+  // 两格以上的长厅/回廊：2026-12-24 用户澄清设计器布局是给普通房的，长房不摆障碍，只留墙与过道（多格布局数据保留但不再自动套用）。血祭之地例外，仍按原逻辑摆坛
+  if((r.cells||[]).length>1 && !(r.roomType&&r.roomType.id==='sacrifice'))return [];
   // 这间房的形状在设计器里设计过，就整间盘照它摆
   const lay=roomLayout(r);
   if(lay)return layoutObstacles(r,lay,doors);
