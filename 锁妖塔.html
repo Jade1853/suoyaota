@@ -410,11 +410,12 @@ function boomPalette(c){
 const MAX_FX=240;
 // 同屏敌弹上限，超过就丢最老的
 const MAX_EBULLETS=420;
-// 统一的屏幕震动入口：同时只保留最强的那一次，别让几次震动叠成马赛克
-function addShake(g,amp,dur){
+// 屏幕震动：trauma 值（0~1）累加，幅度按 trauma² 算；轻击微颤、重击猛震，多次命中自然叠起来
+const SHAKE_MAX_PX=12,SHAKE_DECAY=1.6;
+function addShake(g,amt){
   if(!g)return;
-  amp=amp||2;dur=dur||0.22;
-  if(!(g.shakeT>0)||(g.shakeAmp||0)<amp){g.shakeT=dur;g.shakeDur=dur;g.shakeAmp=amp}
+  amt=amt===undefined?0.2:amt;
+  g.trauma=Math.min(1,(g.trauma||0)+amt);
 }
 function addExplosion(g,x,y,r,color,opt){
   opt=opt||{};
@@ -458,7 +459,7 @@ function addExplosion(g,x,y,r,color,opt){
   if(!opt.noKnock)blastKnock(g,x,y,R);
   if(!opt.noBlast&&R>=40)blastObstacles(g,x,y,R);
   // 屏幕震动：半径越大晃得越明显，取最强的那个
-  addShake(g,clamp(R/15,1.2,6.5),0.24);
+  addShake(g,clamp(0.10+R/200,0.12,0.55));
   if(!opt.quiet)sndBoom(R/58);
   return f;
 }
@@ -574,7 +575,7 @@ function aoeEnemies(g,x,y,r,dmg,color,opt){
   let n=0;
   for(const e of g.enemies){
     if(e.dead)continue;
-    if(dist({x:x,y:y},e)<=r+e.r){damageEnemy(g,e,dmg);n++}
+    if(dist({x:x,y:y},e)<=r+e.r){damageEnemy(g,e,dmg,{sx:x,sy:y,noSpark:true,noShake:true});n++}
   }
   if(opt&&opt.ringOnly){
     g.fx.push({type:'ring',x:x,y:y,r:r*0.25,max:r,color:color||'#ffcc66',t:0.32});
@@ -631,7 +632,7 @@ function updateDecoys(g,dt){
         let best=null,bd=1e9;
         for(const e of g.enemies){if(e.dead)continue;const dd=dist(d,e);if(dd<130&&dd<bd){bd=dd;best=e}}
         if(best){
-          damageEnemy(g,best,pAtk(g)*1.0);
+          damageEnemy(g,best,pAtk(g)*1.0,{sx:d.x,sy:d.y});
           g.fx.push({type:'slash',x:best.x,y:best.y,angle:rand(0,6.28),t:0.15});
         }
       }
@@ -641,7 +642,7 @@ function updateDecoys(g,dt){
         d.atkT=0.7;
         let best=null,bd=1e9;
         for(const e of g.enemies){if(e.dead)continue;const dd=dist(d,e);if(dd<80&&dd<bd){bd=dd;best=e}}
-        if(best){damageEnemy(g,best,pAtk(g)*1.5);g.fx.push({type:'ring',x:d.x,y:d.y,r:3,max:14,color:'#ffe9a8',t:0.2})}
+        if(best){damageEnemy(g,best,pAtk(g)*1.5,{sx:d.x,sy:d.y});g.fx.push({type:'ring',x:d.x,y:d.y,r:3,max:14,color:'#ffe9a8',t:0.2})}
       }
     }
   }
@@ -667,7 +668,7 @@ function updateFields(g,dt){
         if(e.dead)continue;
         if(!inField(f,e))continue;
         const dmg=pAtk(g)*(f.dps||0.5)*f.iv;
-        damageEnemy(g,e,dmg);
+        damageEnemy(g,e,dmg,{dot:1});
         if(f.burn&&!e.dead){e.burnT=Math.max(e.burnT||0,1.2);e.burnD=Math.max(e.burnD||0,pAtk(g)*(f.burn||0.1))}
         if(f.healFrac&&dmg>0)healPlayerPct(g,(dmg/p.hpMax)*f.healFrac);
       }
@@ -675,7 +676,7 @@ function updateFields(g,dt){
       if(!hitNow)continue;
       for(const e of g.enemies){
         if(e.dead||!inField(f,e))continue;
-        damageEnemy(g,e,pAtk(g)*(f.dps||0.4)*f.iv);
+        damageEnemy(g,e,pAtk(g)*(f.dps||0.4)*f.iv,{dot:1});
         slowEnemy(e,0.5,f.slow||0.4);
       }
     }else if(f.kind==='sand'){
@@ -709,7 +710,7 @@ function updateFields(g,dt){
       if(!hitNow)continue;
       for(const e of g.enemies){
         if(e.dead||dist(f,e)>f.r+e.r)continue;
-        damageEnemy(g,e,pAtk(g)*(f.dps||0.6));
+        damageEnemy(g,e,pAtk(g)*(f.dps||0.6),{dot:1});
         g.fx.push({type:'slash',x:e.x,y:e.y,angle:rand(0,6.28),t:0.15});
       }
     }else if(f.kind==='wall'){
@@ -718,7 +719,7 @@ function updateFields(g,dt){
       for(const e of g.enemies){
         if(e.dead||f.hitSet.indexOf(e)>=0)continue;
         if(e.x>=f.x&&e.x<=f.x+f.w&&e.y>=f.y&&e.y<=f.y+f.h){
-          f.hitSet.push(e);damageEnemy(g,e,pAtk(g)*(f.dps||0.9));
+          f.hitSet.push(e);damageEnemy(g,e,pAtk(g)*(f.dps||0.9),{dot:1});
         }
       }
     }
@@ -1313,7 +1314,54 @@ function beep(freq,dur,type,vol){
 }
 // 连射与连击时音高略微浮动，一串打下来不会像机器在敲同一个音
 const sndShoot=()=>beep(868+Math.random()*44,0.07,'square',0.04);
-const sndHit=()=>beep(204+Math.random()*52,0.1,'sawtooth',0.06);
+// 命中音：低频闷击 + 中频碎裂 + 高频风声三层叠成一声，每层音高随机 ±10%，连打不像机器在敲
+let hitNoiseBuf=null,hitSndAt=-999;
+function sndHit(weight){
+  try{
+    if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended')audioCtx.resume();
+    const now=performance.now();
+    if(now-hitSndAt<45)return;       // 连射/群伤时不要糊成一团
+    hitSndAt=now;
+    const t0=audioCtx.currentTime,w=clamp(weight||0,0,2);
+    if(!hitNoiseBuf){
+      const len=Math.floor(audioCtx.sampleRate*0.24);
+      hitNoiseBuf=audioCtx.createBuffer(1,len,audioCtx.sampleRate);
+      const d=hitNoiseBuf.getChannelData(0);
+      for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+    }
+    const pitch=0.9+Math.random()*0.2;
+    // 1) 低频闷击：三角波快速下坠，给"打进去"的重量
+    const o=audioCtx.createOscillator(),g1=audioCtx.createGain();
+    o.type='triangle';
+    o.frequency.setValueAtTime(126*pitch,t0);
+    o.frequency.exponentialRampToValueAtTime(56*pitch,t0+0.085+0.012*w);
+    g1.gain.setValueAtTime(0.0001,t0);
+    g1.gain.exponentialRampToValueAtTime(0.085+0.03*w,t0+0.006);
+    g1.gain.exponentialRampToValueAtTime(0.0008,t0+0.10+0.025*w);
+    o.connect(g1);g1.connect(audioOut());
+    o.start(t0);o.stop(t0+0.14+0.03*w);
+    // 2) 中频碎裂：带通噪声，短促的"嚓"
+    const s1=audioCtx.createBufferSource();s1.buffer=hitNoiseBuf;
+    const bp=audioCtx.createBiquadFilter();bp.type='bandpass';
+    bp.frequency.value=(1200+Math.random()*700)*pitch;bp.Q.value=1.1;
+    const g2=audioCtx.createGain();
+    g2.gain.setValueAtTime(0.0001,t0);
+    g2.gain.exponentialRampToValueAtTime(0.07+0.02*w,t0+0.004);
+    g2.gain.exponentialRampToValueAtTime(0.0006,t0+0.045+0.012*w);
+    s1.connect(bp);bp.connect(g2);g2.connect(audioOut());
+    s1.start(t0);s1.stop(t0+0.075);
+    // 3) 高频风声：高通噪声，拉出一条短尾巴
+    const s2=audioCtx.createBufferSource();s2.buffer=hitNoiseBuf;
+    const hp=audioCtx.createBiquadFilter();hp.type='highpass';hp.frequency.value=3600+Math.random()*900;
+    const g3=audioCtx.createGain();
+    g3.gain.setValueAtTime(0.0001,t0);
+    g3.gain.exponentialRampToValueAtTime(0.03+0.013*w,t0+0.006);
+    g3.gain.exponentialRampToValueAtTime(0.0005,t0+0.055+0.015*w);
+    s2.connect(hp);hp.connect(g3);g3.connect(audioOut());
+    s2.start(t0);s2.stop(t0+0.09);
+  }catch(e){}
+}
 const sndPick=()=>beep(1200,0.12,'sine',0.07);
 const sndHurt=()=>beep(140,0.25,'sawtooth',0.1);
 const sndDoor=()=>beep(520,0.2,'triangle',0.08);
@@ -1912,7 +1960,7 @@ function explodeBarrel(g,o){
   const cx=o.x+o.w/2,cy=o.y+o.h/2;
   addExplosion(g,cx,cy,78,'#ff8844');
   for(const e of g.enemies){
-    if(!e.dead&&dist(e,{x:cx,y:cy})<78)damageEnemy(g,e,45*(1+g.buffs.atk));
+    if(!e.dead&&dist(e,{x:cx,y:cy})<78)damageEnemy(g,e,45*(1+g.buffs.atk),{sx:cx,sy:cy,noSpark:true,noShake:true});
   }
   if(dist(g.player,{x:cx,y:cy})<62)damagePlayer(g,18);
   alertRoom(g,cx,cy,150,0.2);   // 爆炸声会惊动附近的怪
@@ -2009,7 +2057,7 @@ function buildAreas(g){
 
 function genFloor(g){
   g.enemies=[];g.bullets=[];g.ebullets=[];g.pickups=[];g.chests=[];g.fx=[];g.zones=[];
-  g.scorches=[];g.shakeT=0;g.shakeAmp=0;g.boomQueue=[];
+  g.scorches=[];g.trauma=0;g.hitStop=0;g.hitStopAtReal=-9;g.realTime=0;g.boomQueue=[];
   g.rooms=[];g.areas=[];g.stairs=null;g.bossGate=null;g.curRoom=null;g.lockedRoom=null;
   const isBoss=BIG_BOSS_FLOORS.includes(g.floor);
   const st=floorStage(g.floor);
@@ -2683,6 +2731,17 @@ function applyAllMishuPassives(g){
 function cursorPos(g){return {x:mouse.x+g.camX,y:mouse.y+g.camY}}
 function aimA(g){const p=g.player;const t=cursorPos(g);return Math.atan2(t.y-p.y,t.x-p.x)}
 function knockEnemy(g,e,a,d){moveEnemyRect(g,e,e.x+Math.cos(a)*d,e.y+Math.sin(a)*d)}
+// 受击后坐：命中瞬间给一个小速度，按指数衰减滑出去；压扁形变计时也在这里一起走
+function stepEnemyRecoil(g,e,dt){
+  if(e.hbT>0)e.hbT=Math.max(0,e.hbT-dt);
+  if(e.rvT>0){
+    e.rvT=Math.max(0,e.rvT-dt);
+    const dec=Math.exp(-11*dt);
+    moveEnemyRect(g,e,e.x+e.rvx*dt,e.y+e.rvy*dt);
+    e.rvx*=dec;e.rvy*=dec;
+    if(e.rvT<=0){e.rvx=0;e.rvy=0}
+  }
+}
 
 // 施放：冷却、永久修成判定、效果分发
 function castMishu(g,id){
@@ -2755,7 +2814,7 @@ const MISHU_FX={
       const proj=px*Math.cos(a)+py*Math.sin(a);
       if(proj<-e.r||proj>len)continue;
       const perp=Math.abs(-px*Math.sin(a)+py*Math.cos(a));
-      if(perp<=e.r+halfW){damageEnemy(g,e,dmg);hits++}
+      if(perp<=e.r+halfW){damageEnemy(g,e,dmg,{x:sx+Math.cos(a)*proj,y:sy+Math.sin(a)*proj,ang:a});hits++}
     }
     g.fx.push({type:'beam',x:sx,y:sy,ang:a,len:len,w:halfW*2,t:0.22,dur:0.22,color:'#ffe9a8'});
     g.fx.push({type:'ring',x:sx,y:sy,r:4,max:26,color:'#fff6c8',t:0.2});
@@ -2909,7 +2968,7 @@ Object.assign(MISHU_FX,{
       let da=Math.atan2(e.y-p.y,e.x-p.x)-a;
       da=Math.abs(((da+Math.PI*3)%(Math.PI*2))-Math.PI);
       if(da>0.62)continue;
-      damageEnemy(g,e,pAtk(g)*1.2*K);
+      damageEnemy(g,e,pAtk(g)*1.2*K,{sx:p.x,sy:p.y,ang:a});
       if(!e.dead)rootEnemy(g,e,1.5);
     }
     g.fx.push({type:'beam',x:p.x,y:p.y-8,ang:a,len:150,w:60,t:0.28,dur:0.28,color:'#7fd06a'});
@@ -3118,7 +3177,7 @@ Object.assign(MISHU_FX,{
       const proj=px*Math.cos(a)+py*Math.sin(a);
       if(proj<-e.r||proj>200+e.r)continue;
       if(Math.abs(-px*Math.sin(a)+py*Math.cos(a))>e.r+26)continue;
-      damageEnemy(g,e,pAtk(g)*2.5*K);
+      damageEnemy(g,e,pAtk(g)*2.5*K,{sx:p.x,sy:p.y,ang:a});
       if(!e.dead)knockEnemy(g,e,a,70);
     }
     for(let i=1;i<=4;i++){
@@ -3132,7 +3191,7 @@ Object.assign(MISHU_FX,{
     for(const e of g.enemies){
       if(e.dead)continue;
       stAdd(e,'stun',1.5);
-      damageEnemy(g,e,pAtk(g)*2*K);
+      damageEnemy(g,e,pAtk(g)*2*K,{sx:p.x,sy:p.y});
     }
     g.fx.push({type:'ring',x:g.player.x,y:g.player.y-8,r:30,max:320,color:'#cfc6ae',t:0.5});
     beep(110,0.35,'square',0.1);return true;
@@ -3351,7 +3410,7 @@ function damagePlayer(g,d,src){
   if(pBuf(p,'reduce')>0){d*=(1-clamp(pBufV(p,'reduce'),0,0.85))}
   // 火盾：被近身攻击时反烧对方
   if(pBuf(p,'huodun')>0&&src&&!src.dead){
-    damageEnemy(g,src,pAtk(g)*1.5*mishuK(g));
+    damageEnemy(g,src,pAtk(g)*1.5*mishuK(g),{sx:p.x,sy:p.y});
     if(!src.dead){src.burnT=Math.max(src.burnT||0,2);src.burnD=Math.max(src.burnD||0,pAtk(g)*0.2)}
     g.fx.push({type:'ring',x:p.x,y:p.y,r:6,max:26,color:'#ff7a3a',t:0.25});
   }
@@ -3360,8 +3419,8 @@ function damagePlayer(g,d,src){
   p.hp-=d;p.inv=0.7;p.flash=0.3;
   sndHurt();
   // 挨打：轻微震屏 + 一记更长的顿帧，让人立刻知道"这一下是我挨的"
-  addShake(g,clamp(2.4+10*(d/Math.max(1,p.hpMax)),2.4,5.2),0.26);
-  g.hitStop=Math.max(g.hitStop||0,0.06);
+  addShake(g,clamp(0.24+1.1*(d/Math.max(1,p.hpMax)),0.24,0.65));
+  requestHitStop(g,0.06,false);
   g.fx.push({type:'ring',x:p.x,y:p.y,r:2,max:22,color:'#ff5544',t:0.3});
   if(p.hp<=0){
     // 涅槃：每层限一次，致命伤改为保留 10% 气血并无敌 1.5 秒
@@ -3385,21 +3444,82 @@ function addZone(g,z){
   return g.zones[g.zones.length-1];
 }
 
-function damageEnemy(g,e,d){
-  // 蚀骨咒、咒杀：受击加成
-  e.hp-=d*enemyDmgTaken(e);e.flash=0.12;
-  // 顿帧：普通的连续命中要限流（不然射速一高就一直在慢动作里），
-  // 一发打掉两成血以上、或打在守将身上，每一下都给足的重量
-  const heavy=(d>=e.hpMax*0.2)||e.boss;
-  const now=g.time||0;
-  if(heavy||now-(g.hitStopAt||-9)>0.12){
-    g.hitStop=Math.max(g.hitStop||0,heavy?0.05:0.032);
-    g.hitStopAt=now;
+// ===== 打击反馈（统一入口）=====
+const HIT_FLASH_T=0.12;      // 受击闪白时长（秒）
+const HIT_SQUASH_T=0.36;     // 受击压扁回弹时长（秒）
+const HIT_NUM_T=0.62;        // 伤害数字停留时长（秒）
+const HIT_STOP_GAP=0.08;     // 两次顿帧的最短真实间隔（秒）
+// 申请一次顿帧：force 用于守将/妖王击杀；其余受全局间隔限流，免得连射一直卡停
+function requestHitStop(g,dur,force){
+  if(!g||!(dur>0))return false;
+  const now=g.realTime||0;
+  const last=g.hitStopAtReal===undefined?-9:g.hitStopAtReal;
+  if(!force&&now-last<HIT_STOP_GAP)return false;
+  g.hitStop=Math.max(g.hitStop||0,dur);
+  g.hitStopAtReal=now;
+  return true;
+}
+// 每帧最前调用：用真实 dt 累计时间并扣顿帧倒计时；顿帧期间返回 0，整帧模拟停住（输入照常读）
+function tickHitStop(g,dt){
+  dt=dt||0;
+  g.realTime=(g.realTime||0)+dt;
+  if(g.hitStop>0){
+    g.hitStop=Math.max(0,g.hitStop-dt);
+    return 0;
   }
+  return dt;
+}
+// 一次有效命中（非持续伤害）的全部反馈：受击点/方向、压扁与后坐、火花、跳字、震屏、顿帧、音效
+function hitFeedback(g,e,d,dealt,opt,lethal){
+  opt=opt||{};
+  let nx=1,ny=0;
+  const p=g.player;
+  const hasPoint=opt.x!==undefined&&opt.y!==undefined;
+  if(opt.ang!==undefined){nx=Math.cos(opt.ang);ny=Math.sin(opt.ang)}
+  else{
+    let ox,oy;
+    if(opt.sx!==undefined&&opt.sy!==undefined){ox=opt.sx;oy=opt.sy}
+    else if(hasPoint){ox=opt.x;oy=opt.y}
+    else if(p){ox=p.x;oy=p.y}
+    if(ox!==undefined){const dx=e.x-ox,dy=e.y-oy,L=Math.hypot(dx,dy)||1;nx=dx/L;ny=dy/L}
+  }
+  const heavy=(d>=e.hpMax*0.2)||(e.boss&&d>=e.hpMax*0.03);
+  const crit=d>=e.hpMax*0.35;
+  // 压扁：沿命中主轴压扁、垂直方向鼓起，弹性曲线回弹并带一次反向过冲
+  e.hbAxis=Math.abs(nx)>=Math.abs(ny)?0:1;
+  e.hbAmp=e.type==='boss'?0.10:(e.boss?0.16:(heavy?0.34:0.23)+(crit?0.04:0));
+  e.hbT=HIT_SQUASH_T;
+  // 后坐位移：小怪才有真实后坐；守将/妖王体型沉，只做压扁和闪白
+  if(!e.boss&&!lethal){
+    const kb=heavy?170:118;
+    e.rvx=nx*kb;e.rvy=ny*kb;e.rvT=0.16;
+  }
+  const hx=hasPoint?opt.x:e.x-nx*e.r*0.72;
+  const hy=hasPoint?opt.y:(e.y-2)-ny*e.r*0.72;
+  if(!opt.noSpark){
+    g.fx.push({type:'hit',x:hx,y:hy,ang:Math.atan2(ny,nx),t:0.26,dur:0.26,seed:Math.random()*97.3,big:heavy?1:0,crit:crit?1:0});
+  }
+  g.fx.push({type:'dmg',x:e.x+rand(-3,3),y:e.y-e.r-8,t:HIT_NUM_T,dur:HIT_NUM_T,
+    text:String(Math.max(1,Math.round(dealt))),big:heavy?1:0,crit:crit?1:0,
+    color:crit?'#ff9a4a':(heavy?'#ffe066':'#fff2e0')});
+  if(!opt.noShake)addShake(g,lethal?0.40:(heavy?0.26+(crit?0.06:0):0.10));
+  if(!lethal&&heavy)requestHitStop(g,e.boss?0.058:0.05,false);
+  if(!lethal)sndHit(heavy?1:0);
+}
+
+function damageEnemy(g,e,d,opt){
+  opt=opt||{};
+  const dot=!!opt.dot;
+  // 蚀骨咒、咒杀：受击加成
+  const dealt=d*enemyDmgTaken(e);
+  e.hp-=dealt;
+  const lethal=e.hp<=0&&!e.dead;
+  e.flash=dot?0.045:HIT_FLASH_T;
+  // 持续伤害（领域/灼烧等跳伤）只掉血与轻微闪白，不跳字、不震屏、不顿帧
+  if(!dot)hitFeedback(g,e,d,dealt,opt,lethal);
   // 挨打立刻醒，不给前摇；附近的怪也被惊动
   if(!e.awake){e.awake=true;e.warnT=0}
   alertRoom(g,e.x,e.y,150,0.2);
-  sndHit();
   // 火属性功法：攻击附带火焰持续伤害
   if(g.player.gflags&&g.player.gflags.fireBurn&&!e.boss){
     e.burnT=2+(g.player.gflags.burnExtra||0);
@@ -3413,10 +3533,11 @@ function damageEnemy(g,e,d){
 }
 
 function killEnemy(g,e){
-  g.fx.push({type:'burst',x:e.x,y:e.y,t:0.4,color:e.color,n:8});
-  // 击杀再补一记顿帧：清掉一只的"切掉感"比普通命中更重
-  g.hitStop=Math.max(g.hitStop||0,e.boss?0.12:0.05);
-  beep(180,0.2,'sawtooth',0.07);
+  g.fx.push({type:'burst',x:e.x,y:e.y,t:0.4,color:e.color,n:12});
+  g.fx.push({type:'ring',x:e.x,y:e.y,r:3,max:e.r*2.4+8,color:'#ffe9b0',t:0.22});
+  // 击杀补一记更长的真顿帧：真正的妖王强制停，小怪按全局间隔限流防连环冻结
+  requestHitStop(g,e.type==='boss'?0.12:(e.boss?0.075:0.06),e.type==='boss');
+  sndHit(2);
   const wk=g.week;
   // 木属性功法与木系被动：杀小怪回血（Boss不触发）
   if(!e.boss){
@@ -4651,12 +4772,9 @@ function applyTerrain(g,dt){
 }
 
 function updateRun(g,dt){
-  // 命中顿帧：刀砍进肉里、或者自己被拍中时，把时间攥住几十毫秒。
-  // 只是把 dt 按比例缩慢，不跳过逻辑，输入不会被吞；上限 55 毫秒，绝不会看着像卡顿。
-  if(g.hitStop>0){
-    g.hitStop=Math.max(0,g.hitStop-dt);
-    dt*=0.12;
-  }
+  // 命中顿帧：刀砍进肉里、或者自己被拍中时，整段模拟真停几十毫秒（dt=0），
+  // 倒计时按真实 dt 走，输入照常读；上限由 requestHitStop 控制
+  dt=tickHitStop(g,dt);
   // 特效兜底：后期连锁爆炸加火焰能堆到几百条，超过上限先丢最老的，
   // 保证渲染开销有个天花板，堆料堆到掉帧的情况不会发生
   if(g.fx.length>MAX_FX)g.fx.splice(0,g.fx.length-MAX_FX);
@@ -4828,7 +4946,7 @@ function updateRun(g,dt){
       for(const e of g.enemies){
         if(e.dead||(e.burnT||0)<=0)continue;
         if(dist(e,p)>80)continue;
-        damageEnemy(g,e,pAtk(g)*0.5*mishuK(g));
+        damageEnemy(g,e,pAtk(g)*0.5*mishuK(g),{dot:1});
       }
     }
   }
@@ -4913,6 +5031,7 @@ function updateRun(g,dt){
   for(const e of g.enemies){
     if(e.dead)continue;
     e.flash-=dt;e.atkFlash-=dt;
+    stepEnemyRecoil(g,e,dt);
     // 状态计时：减速、定身、冻结、眩晕、诅咒、咒杀、摄魂
     if(e.st)for(const sk in e.st){if(typeof e.st[sk]==='number'&&sk.indexOf('v')<0&&e.st[sk]>0)e.st[sk]-=dt}
     // 中毒（腐毒、摄魂等）：独立于灼烧的持续伤害
@@ -5155,11 +5274,7 @@ function updateRun(g,dt){
         }
         // 贯锋：每穿透一人，后续伤害更高
         if(hasM(p,'guanfeng'))dmg*=1+0.12*mishuK(g)*(b.pierced||0);
-        damageEnemy(g,e,dmg);
-        // 命中的瞬间：小火花 + 一点后仰。怪被法球推着退半步，配合闪白和顿帧，
-        // 打上去才有"砍到了"的感觉；守将体型太沉，推不动
-        g.fx.push({type:'burst',x:b.x,y:b.y,t:0.18,color:'#fff2c8',n:3});
-        if(!e.dead&&!e.boss)knockEnemy(g,e,Math.atan2(e.y-b.y,e.x-b.x),5+Math.min(7,dmg*0.03));
+        damageEnemy(g,e,dmg,{x:b.x,y:b.y,ang:Math.atan2(b.vy,b.vx)});
         // 附带的灼烧、减速、水爆
         if(!e.dead){
           if(b.burnT){e.burnT=Math.max(e.burnT||0,b.burnT);e.burnD=Math.max(e.burnD||0,pAtk(g)*0.1*(1+((p.gflags&&p.gflags.burnMul)||0)))}
@@ -5187,7 +5302,6 @@ function updateRun(g,dt){
         if(hasM(p,'jianxintongming')&&g.mishuCd){
           for(const mk in g.mishuCd)if(g.mishuCd[mk]>0)g.mishuCd[mk]=Math.max(0,g.mishuCd[mk]-0.4);
         }
-        g.fx.push({type:'ring',x:b.x,y:b.y,r:2,max:10,color:'#ffffff',t:0.15});
         const canPierce=(b.pierce||0)>0||pBuf(p,'pojun')>0;
         if(canPierce){
           if(!b.hit)b.hit=[];
@@ -5221,7 +5335,7 @@ function updateRun(g,dt){
           for(const e of g.enemies){
             if(e.dead)continue;
             if(dist(z,e)>z.r+e.r)continue;
-            damageEnemy(g,e,z.dmg);n++;
+            damageEnemy(g,e,z.dmg,{sx:z.x,sy:z.y,noSpark:true,noShake:true});n++;
             if(z.burn&&!e.dead){e.burnT=Math.max(e.burnT||0,2);e.burnD=Math.max(e.burnD||0,z.dmg*z.burn)}
             if(z.slow&&!e.dead)slowEnemy(e,2,z.slow);
             if(z.knock&&!e.dead)knockEnemy(g,e,Math.atan2(e.y-z.y,e.x-z.x),z.knock);
@@ -5327,7 +5441,7 @@ function updateRun(g,dt){
     for(const s of g.scorches)s.t-=dt;
     g.scorches=g.scorches.filter(s=>s.t>0);
   }
-  if(g.shakeT>0)g.shakeT=Math.max(0,g.shakeT-dt);
+  if(g.trauma>0)g.trauma=Math.max(0,g.trauma-dt*SHAKE_DECAY);
 
   // 被爆风点着的火药桶：引信走完就炸，一排桶会从近到远连成一串
   if(g.boomQueue&&g.boomQueue.length){
@@ -6884,6 +6998,62 @@ function initArtIcons(){
   IMG.fulu=IMG['fulu2'];
 }
 
+// 受击火花与冲击环：中心白闪 + 一圈扩散环 + 沿命中方向散开的短线
+function drawHitFx(f){
+  const dur=f.dur||0.26,p=clamp(1-f.t/dur,0,1),fade=1-p;
+  const ang=f.ang||0,big=f.big?1:0;
+  const rnd=i=>{const s=Math.sin((f.seed||1.3)+i*12.9898)*43758.5453;return s-Math.floor(s)};
+  ctx.save();
+  // 中心亮核：起手最大，很快收掉
+  const core=Math.max(0,1-p*2.4);
+  if(core>0){
+    ctx.globalAlpha=0.9*core;
+    ctx.fillStyle='#fff8dc';
+    ctx.beginPath();ctx.arc(f.x,f.y,(big?7:5)*core+1.5,0,6.2832);ctx.fill();
+  }
+  // 冲击波环：沿命中点向外扩散并淡出
+  const ringR=(big?24:15)*Math.sqrt(p);
+  ctx.globalAlpha=0.65*fade;
+  ctx.strokeStyle='#fff6d6';
+  ctx.lineWidth=big?1.8:1.2;
+  ctx.beginPath();ctx.arc(f.x,f.y,Math.max(0.5,ringR),0,6.2832);ctx.stroke();
+  // 火花：以命中方向为主、散成扇形短线
+  const n=big?(f.crit?14:11):6;
+  ctx.lineCap='round';
+  for(let i=0;i<n;i++){
+    const spread=(rnd(i)*2-1)*(i%3===0?1.5:0.85);
+    const a=ang+spread;
+    const sp=(big?130:95)*(0.55+0.6*rnd(i+13));
+    const lead=p*sp;
+    const len=(big?7:5)*(1-p*0.55)*(0.6+0.6*rnd(i+29));
+    const x0=f.x+Math.cos(a)*lead,y0=f.y+Math.sin(a)*lead;
+    const x1=x0+Math.cos(a)*len,y1=y0+Math.sin(a)*len;
+    ctx.globalAlpha=0.9*fade;
+    ctx.strokeStyle=i%3===0?'#ffe680':'#ffffff';
+    ctx.lineWidth=big?1.6:1.2;
+    ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();
+  }
+  ctx.restore();
+}
+// 伤害数字：出现瞬间弹大回正，上升缓动，最后三分之一淡出；暴击更大、橙色
+function drawDmgFx(f){
+  const dur=f.dur||HIT_NUM_T,p=clamp(1-f.t/dur,0,1);
+  const pop=p<0.18?1+0.55*(1-p/0.18):1-0.12*Math.min(1,(p-0.18)/0.25);
+  const size=(f.crit?15:(f.big?12:9))*pop;
+  const rise=-(4+22*(1-Math.pow(1-p,2)));
+  const alpha=clamp((1-p)*3.2,0,1);
+  ctx.save();
+  ctx.globalAlpha=alpha;
+  ctx.font=font(Math.max(8,Math.round(size)),true);
+  ctx.textAlign='center';
+  ctx.lineWidth=f.crit?2.6:2;
+  ctx.strokeStyle='rgba(18,10,8,0.85)';
+  ctx.lineJoin='round';
+  ctx.strokeText(f.text,f.x,f.y+rise);
+  ctx.fillStyle=f.color||'#fff2e0';
+  ctx.fillText(f.text,f.x,f.y+rise);
+  ctx.restore();
+}
 function renderRun(g){
   const p=g.player;
   ctx.save();
@@ -6893,11 +7063,12 @@ function renderRun(g){
     const amp=Math.max(0,k-0.9)*22;
     shakeX=rand(-amp,amp);shakeY=rand(-amp,amp);
   }
-  // 爆炸的余震：越接近爆炸瞬间晃得越狠，之后线性收掉
-  if(g.shakeT>0){
-    const k=clamp(g.shakeT/(g.shakeDur||0.26),0,1);
-    const amp=(g.shakeAmp||0)*k;
-    shakeX+=rand(-amp,amp);shakeY+=rand(-amp,amp);
+  // trauma 震屏：偏移与 trauma² 成正比，轻击微颤、重击猛震
+  const tr=g.trauma||0;
+  if(tr>0.001){
+    const s=tr*tr*SHAKE_MAX_PX;
+    shakeX+=Math.round((Math.random()*2-1)*s);
+    shakeY+=Math.round((Math.random()*2-1)*s);
   }
   ctx.translate(-g.camX+shakeX,-g.camY+shakeY);
   // 视口裁剪：一屏只显示当前一间房，绘制时跳过屏幕外的房间/障碍/敌人，避免深层房间多时整图重绘造成卡顿
@@ -7204,6 +7375,10 @@ function renderRun(g){
         const d=(1-f.t/0.4)*16;
         ctx.fillRect(f.x+Math.cos(a)*d-2,f.y+Math.sin(a)*d-2,4,4);
       }
+    }else if(f.type==='hit'){
+      drawHitFx(f);
+    }else if(f.type==='dmg'){
+      drawDmgFx(f);
     }else if(f.type==='trail'){
       ctx.fillStyle='rgba(136,221,255,'+(f.t/0.25*0.5)+')';
       ctx.fillRect(f.x-4,f.y-4,8,8);
@@ -7617,14 +7792,32 @@ function drawPlayer(p,g){
   ctx.restore();
 }
 
+// 受击闪白：首次用到时把对应贴图制成纯白剪影并缓存（按图片对象缓存，攻击帧与待机帧不会串），叠在正常贴图上做 1→0 的混合
+const HIT_WHITE=new WeakMap();
+function whiteSilhouette(img){
+  if(!img||!img.width)return null;
+  if(HIT_WHITE.has(img))return HIT_WHITE.get(img);
+  let c=null;
+  try{
+    c=document.createElement('canvas');
+    c.width=img.width;c.height=img.height;
+    const q=c.getContext('2d');
+    q.imageSmoothingEnabled=false;
+    q.drawImage(img,0,0);
+    q.globalCompositeOperation='source-in';
+    q.fillStyle='#ffffff';
+    q.fillRect(0,0,c.width,c.height);
+  }catch(err){c=null}
+  HIT_WHITE.set(img,c);
+  return c;
+}
 function drawEnemy(e,g){
   let key;
   if(e.guard){key={bone:'guardBone',fox:'guardFox',tree:'guardTree',evil:'guardEvil'}[e.type]||e.type}
   else if(e.type==='boss'){key=g.floor===3?'boss1':g.floor===6?'boss2':g.floor===9?'boss3':'boss'}
   else{key=e.type}
   let img=IMG[key];
-  if(e.flash>0&&IMG[key+'H'])img=IMG[key+'H'];
-  else if(e.atkFlash>0&&IMG[key+'A'])img=IMG[key+'A'];
+  if(e.atkFlash>0&&IMG[key+'A'])img=IMG[key+'A'];
   if(img&&img.width){
     let w=img.width,h=img.height;
     if(e.type==='boss'){w=Math.round(w*1.45);h=Math.round(h*1.45)}
@@ -7704,9 +7897,23 @@ function drawEnemy(e,g){
       ctx.beginPath();ctx.arc(e.x,e.y-e.r*0.4,14,0,Math.PI*2);ctx.fill();
       ctx.restore();
     }
-    if(e.flash>0){ctx.save();ctx.globalAlpha=0.9}
-    ctx.drawImage(img,e.x-w/2,e.y+e.r-h+bob,w,h);
-    if(e.flash>0){ctx.restore()}
+    // 受击形变 + 白色剪影叠层：先画正常贴图，再按闪白剩余时间叠白
+    const hbF=e.hbT>0?clamp(e.hbT/HIT_SQUASH_T,0,1):0;
+    let hk=0;
+    if(hbF>0){const s=1-hbF;hk=(e.hbAmp||0)*Math.exp(-s*5.2)*Math.cos(s*Math.PI*2.2)}
+    const sx=e.hbAxis===1?1+hk*0.72:1-hk;
+    const sy=e.hbAxis===1?1-hk:1+hk*0.72;
+    const flashA=e.flash>0?clamp(e.flash/HIT_FLASH_T,0,1):0;
+    const wimg=flashA>0?whiteSilhouette(img):null;
+    ctx.save();
+    ctx.translate(e.x,e.y+e.r-h/2+bob);
+    if(hk)ctx.scale(sx,sy);
+    ctx.drawImage(img,-w/2,-h/2,w,h);
+    if(flashA>0&&wimg){
+      ctx.globalAlpha=0.95*flashA;
+      ctx.drawImage(wimg,-w/2,-h/2,w,h);
+    }
+    ctx.restore();
     if(e.type==='boss')drawTextWorld('妖王',e.x,e.y-e.r-18,'#ff6666',10);
     // 警觉：头顶一个闪动的叹号，提示"它看见你了，正要扑"
     if(e.warnT>0&&!e.boss){
