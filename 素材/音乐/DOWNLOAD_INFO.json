@@ -1,0 +1,119 @@
+{
+  "menu": {
+    "title": "Fool's Philosophy",
+    "author": "iamoneabe",
+    "sourcePage": "https://opengameart.org/content/fools-philosophy",
+    "directUrl": "https://opengameart.org/sites/default/files/foolsphilosophy_0.mp3",
+    "license": "CC0 1.0 Universal",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "reason": "作者明确标注可循环的东方风格游戏背景音乐并以 CC0 发布，是四首中唯一原生 320 kbps MP3，音质与许可都最省事，适合主界面/轮回殿。",
+    "licenseEvidence": [
+      "License(s): CC0",
+      "Loopable oriental style VGM BGM thingy.. CC Zero / Public Domain, as always :)",
+      "No attribution necessary CC Zero // Public Domain OPTIONAL: https://allmylinks.com/iamoneabe"
+    ],
+    "caveat": "页面只确认 oriental style，没有逐项注明古筝/笛与空灵听感；ID3 的 artist 为 Aron Elal、TBPM 为 120。未实耳试听。",
+    "localPath": "C:/Users/15350/AppData/Local/Temp/dsh-juOn0x/music-hunt/raw/menu.mp3",
+    "format": "MP3 (MPEG Audio Layer III)",
+    "durationSeconds": 162,
+    "sizeBytes": 6482642,
+    "bitRateBps": 320130,
+    "streamBitRateBps": 320000,
+    "sampleRateHz": 44100,
+    "channels": 2,
+    "sha256": "37b9764914f0a9b9cea7380d99b352c10f19da46fc9e8b5dd0953c51fede7125",
+    "transcode": "无；下载的原始 MP3 仅从 main_fools_philosophy.mp3 重命名为 menu.mp3。",
+    "loop": {
+      "suggestedStartSeconds": 0,
+      "suggestedEndSeconds": 162,
+      "note": "作者标注 loopable；-48 dB、持续至少 0.08 s 的首尾静音检测未发现静音。建议先整曲循环，若浏览器接缝有间隙再交叉淡化。"
+    }
+  },
+  "hall": {
+    "title": "Dark Cavern Ambient",
+    "author": "Paul Wortmann",
+    "sourcePage": "https://opengameart.org/content/dark-cavern-ambient",
+    "directUrl": "https://opengameart.org/sites/default/files/dark_cavern_ambient_002.ogg",
+    "license": "CC0 1.0 Universal",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "reason": "作者把它定位为黑暗洞窟/地牢氛围，并明确第 2 版是 continuous loop，低沉的长氛围正适合塔内普通房间；未用带淡入淡出的第 1 版。",
+    "licenseEvidence": [
+      "License(s): CC0",
+      "Ambient sound for a dark cavern or dungeon. 1 fades in and out. 2 is a continuous loop."
+    ],
+    "caveat": "原始文件是 Ogg Vorbis，为满足固定 .mp3 文件名已转码，非原始逐字节副本；原件保存在 sources。未实耳试听。",
+    "localPath": "C:/Users/15350/AppData/Local/Temp/dsh-juOn0x/music-hunt/raw/hall.mp3",
+    "format": "MP3 (MPEG Audio Layer III)",
+    "durationSeconds": 119.997823,
+    "sizeBytes": 4802395,
+    "bitRateBps": 320165,
+    "streamBitRateBps": 320000,
+    "sampleRateHz": 44100,
+    "channels": 2,
+    "sha256": "4a83a0de7334e14e70bed3f1909e7676153cd3605060e3587aa8b722524703c4",
+    "transcode": "ffmpeg/libmp3lame：Ogg Vorbis 160 kbps 标称 -> MP3 320 kbps CBR；定稿原件来源 C:/Users/15350/AppData/Local/Temp/dsh-juOn0x/music-hunt/sources/hall_dark_cavern_ambient_002.ogg",
+    "loop": {
+      "suggestedStartSeconds": 0,
+      "suggestedEndSeconds": 119.997823,
+      "note": "作者明示此版本为 continuous loop，整曲循环；-48 dB、持续至少 0.08 s 的首尾静音检测未发现静音。"
+    }
+  },
+  "battle": {
+    "title": "Frozen Desert [1:12]",
+    "author": "Dizzy Crow",
+    "sourcePage": "https://opengameart.org/content/frozen-desert-112",
+    "directUrl": "https://opengameart.org/sites/default/files/Frozen%20Desert_0.ogg",
+    "license": "CC0 1.0 Universal",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "reason": "太鼓/打击乐加双簧管、弦乐与有拨弦感的电贝司，72 秒短促、响度低于首领曲，适合普通遭遇战；但它是 CC0 备选中的近似匹配，作者自述偏中东风而非仙侠古风。",
+    "licenseEvidence": [
+      "License(s): CC0",
+      "Sort of influenced by western depictions of traditional middle eastern music. The sweet Taiko drums used here are from S. Christian Collins ."
+    ],
+    "caveat": "非东亚仙侠原声，且页面没有标注 loopable；首尾静音实测支持在约 70.745 s 截止后循环。原始 Ogg Vorbis 已转码为固定 .mp3，原件在 sources。未实耳试听。",
+    "localPath": "C:/Users/15350/AppData/Local/Temp/dsh-juOn0x/music-hunt/raw/battle.mp3",
+    "format": "MP3 (MPEG Audio Layer III)",
+    "durationSeconds": 72.062494,
+    "sizeBytes": 2885007,
+    "bitRateBps": 320278,
+    "streamBitRateBps": 320000,
+    "sampleRateHz": 44100,
+    "channels": 2,
+    "sha256": "0cef03d661c229e8b4a31d46c333d7f3b442f52748629428ab7bee598627eb87",
+    "transcode": "ffmpeg/libmp3lame：Ogg Vorbis 192 kbps 标称 -> MP3 320 kbps CBR；定稿原件来源 C:/Users/15350/AppData/Local/Temp/dsh-juOn0x/music-hunt/sources/battle_frozen_desert_0.ogg",
+    "loop": {
+      "suggestedStartSeconds": 0,
+      "suggestedEndSeconds": 70.744739,
+      "note": "音频本体到 70.744739 s；末尾 70.744739–72.062494 s 是 -48 dB 阈值下约 1.318 s 静音。建议播放范围 [0,70.744739) 秒，跳过尾静音；文件为保留原始长度未裁切。"
+    }
+  },
+  "boss": {
+    "title": "Boss Battle Music",
+    "author": "Juhani Junkala (OpenGameArt 发布账号 SubspaceAudio)",
+    "sourcePage": "https://opengameart.org/content/boss-battle-music",
+    "directUrl": "https://opengameart.org/sites/default/files/Juhani%20Junkala%20-%20Epic%20Boss%20Battle%20%5BSeamlessly%20Looping%5D.wav",
+    "license": "CC0 1.0 Universal",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "reason": "作者把它定位为受《战神》启发的史诗首领战并明示 Loops seamlessly，集成响度 -6.83 LUFS 为四首最高、比战斗曲高约 3.95 LU，最适合作为能量最强的妖王战。",
+    "licenseEvidence": [
+      "License(s): CC0",
+      "Epic boss battle music inspired by God of War game series. Loops seamlessly!"
+    ],
+    "caveat": "原始文件是 16-bit PCM WAV，为满足固定 .mp3 文件名已转码，原件在 sources；WAV 内嵌标签 title=Epic Boss Battle、artist=Juhani Junkala、comment=Loop Ready, Free to Use Anywhere。混音响度很高（真峰值 +0.67 dBTP），接入后建议压低该轨音量防削波。未实耳试听。",
+    "localPath": "C:/Users/15350/AppData/Local/Temp/dsh-juOn0x/music-hunt/raw/boss.mp3",
+    "format": "MP3 (MPEG Audio Layer III)",
+    "durationSeconds": 123.429637,
+    "sizeBytes": 4940471,
+    "bitRateBps": 320212,
+    "streamBitRateBps": 320000,
+    "sampleRateHz": 44100,
+    "channels": 2,
+    "sha256": "c0ea939309328a0525585baf77330d4a4890e9b87afae6faead40cc8e654a756",
+    "transcode": "ffmpeg/libmp3lame：WAV PCM s16le 1411 kbps -> MP3 320 kbps CBR；定稿原件来源 C:/Users/15350/AppData/Local/Temp/dsh-juOn0x/music-hunt/sources/boss_juhani_epic_boss_battle.wav",
+    "loop": {
+      "suggestedStartSeconds": 0,
+      "suggestedEndSeconds": 123.429637,
+      "note": "作者明示 Loops seamlessly，源 WAV 内嵌注释 Loop Ready；整曲循环。-48 dB、持续至少 0.08 s 的首尾静音检测未发现静音。"
+    }
+  }
+}
