@@ -986,11 +986,46 @@ function loadImages(){
   let left=names.length;
   for(const n of names){
     const im=new Image();
-    im.onload=im.onerror=()=>{left--;if(left<=0)imgReady=true};
+    im.onload=im.onerror=()=>{left--;if(left<=0){buildRobeVariants();imgReady=true}};
     im.src=ASSETS_RAW[n];
     IMG[n]=im;
   }
 }
+// 道袍换色：开局素白，本局首次修成功法定属性后染成对应色；只换青绿道袍色域，黑发/肤色/暗金腰带与玉扣不动
+const ROBE_BASE={white:[212,214,210],jin:[178,142,56],mu:[52,108,84],shui:[52,88,138],huo:[146,56,44],tu:[122,90,56],xie:[98,56,132]};
+const ROBE_IMG={};
+function buildRobeVariants(){
+  const keys=['heroDown','heroUp','heroLeft','heroRight','heroCastDown','heroCastUp','heroCastLeft','heroCastRight','portraitYou'];
+  const src={};
+  for(const n of keys){
+    const im=IMG[n];if(!im||!im.width)continue;
+    const cv=document.createElement('canvas');cv.width=im.width;cv.height=im.height;
+    const cx=cv.getContext('2d');cx.drawImage(im,0,0);
+    src[n]=cx.getImageData(0,0,cv.width,cv.height);
+  }
+  for(const ak in ROBE_BASE){
+    const col=ROBE_BASE[ak],cap=ak==='white'?1.30:1.55,set={};
+    for(const n in src){
+      const sd=src[n],cv=document.createElement('canvas');cv.width=sd.width;cv.height=sd.height;
+      const cx=cv.getContext('2d'),out=cx.createImageData(sd.width,sd.height);
+      const a=sd.data,b=out.data;
+      for(let i=0;i<a.length;i+=4){
+        const r=a[i],g=a[i+1],bl=a[i+2],al=a[i+3];
+        if(al>0&&g>r+10&&g>=bl-6&&g>30){
+          const lum=0.299*r+0.587*g+0.114*bl;
+          const sc=Math.max(0.35,Math.min(cap,lum/110));
+          b[i]=Math.min(255,col[0]*sc);b[i+1]=Math.min(255,col[1]*sc);b[i+2]=Math.min(255,col[2]*sc);
+        }else{b[i]=r;b[i+1]=g;b[i+2]=bl;}
+        b[i+3]=al;
+      }
+      cx.putImageData(out,0,0);set[n]=cv;
+    }
+    ROBE_IMG[ak]=set;
+  }
+}
+function runGongfaAttr(g){const lr=(g&&g.gongfaLearnedRun)||{};for(const k in lr)if(lr[k])return gongfaAttr(k);return null;}
+function robeKey(g){return runGongfaAttr(g)||'white'}
+function robeImg(g,n){const ak=robeKey(g);return (ROBE_IMG[ak]&&ROBE_IMG[ak][n])||IMG[n];}
 
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -1979,7 +2014,7 @@ function drawStory(){
   const isMono=def.type==='mono';
   let pReserve=0;
   if(pkey&&IMG[pkey]&&IMG[pkey].width){
-    const im=IMG[pkey];
+    const im=robeImg(game,pkey);
     const ph=pkey==='hanli'?156:(pkey==='portraitYou'?164:(isMono?164:104));
     const pw=Math.round(im.width*ph/im.height);
     pReserve=Math.min(160,pw+14);
@@ -4511,6 +4546,14 @@ function startMeditate(g){
 }
 
 function trainGongfa(g,gfid){
+  // 本局只修一系：首次修成功法定属性，之后他系只能修炼同属性功法（掉落不限，永久图鉴照常积累）
+  const ak=gongfaAttr(gfid),locked=runGongfaAttr(g);
+  if(locked&&locked!==ak){
+    const an=(GONGFA_ATTR.find(a=>a.key===locked)||{name:'？'}).name;
+    g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.6,text:'本局已定'+an+'道，不可兼修',color:'#ff8888'});
+    beep(160,0.12,'square',0.05);
+    return false;
+  }
   const cost=trainCost(gfid);
   if((g.lingshi||0)<cost){
     g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.2,text:'灵石不足，无法修炼',color:'#ff8888'});
@@ -4518,7 +4561,14 @@ function trainGongfa(g,gfid){
     return false;
   }
   g.lingshi-=cost;
+  const firstAttain=!locked;
   g.gongfaLearnedRun[gfid]=true;
+  if(firstAttain){
+    const a=GONGFA_ATTR.find(x=>x.key===ak)||{name:'？',color:'#ffd76a'};
+    g.fx.push({type:'ring',x:g.player.x,y:g.player.y-8,r:4,max:34,color:a.color,t:0.55});
+    g.fx.push({type:'ring',x:g.player.x,y:g.player.y-8,r:8,max:46,color:'#ffffff',t:0.35});
+    g.fx.push({type:'text',x:g.player.x,y:g.player.y-28,t:1.6,text:a.name+'气入袍',color:a.color});
+  }
   meta.gongfaLearned[gfid]=true;saveMeta();
   applyGongfaEffect(g,gfid);
   g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.5,text:'修炼《'+gongfaName(gfid)+'》成',color:'#ffd76a'});
@@ -8728,9 +8778,9 @@ function drawPlayer(p,g){
   const cast=Math.max(0,Math.min(1,(p.castT||0)/0.2));
   const dirMap={down:'heroDown',up:'heroUp',left:'heroLeft',right:'heroRight'};
   const castMap={down:'heroCastDown',up:'heroCastUp',left:'heroCastLeft',right:'heroCastRight'};
-  let img=IMG[dirMap[p.dir]]||IMG.hero;
+  let img=robeImg(g,dirMap[p.dir])||IMG.hero;
   // 掐诀瞬间切到专门的攻击帧（一手抬到胸前结印），没有素材就退回待机帧
-  if(cast>0){const ci=IMG[castMap[p.dir]];if(ci&&ci.width)img=ci;}
+  if(cast>0){const ci=robeImg(g,castMap[p.dir]);if(ci&&ci.width)img=ci;}
   const footY=p.y+p.r+1;
   // 御剑律动：移动时快速起伏 + 转向微倾 + 轻微形变，静止时缓慢呼吸浮动
   // 素材是单帧图，用整体起伏、倾斜与形变来消除"贴图平移"的僵硬感
