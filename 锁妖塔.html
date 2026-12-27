@@ -2003,6 +2003,7 @@ function drawStory(){
   ctx.save();
   if(so.log){drawStoryLog(so);ctx.restore();return;}
   const def=so.def,beat=so.pages[so.idx]||'',speaker=def.speaker||'旁白';
+  if(scene!=='run'){ctx.fillStyle='#05040a';ctx.fillRect(0,0,VW,VH);}
   const bgGrad=ctx.createLinearGradient(0,0,0,VH);
   bgGrad.addColorStop(0,'rgba(4,3,8,0.34)');
   bgGrad.addColorStop(0.55,'rgba(4,3,8,0.52)');
