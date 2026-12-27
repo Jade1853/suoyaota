@@ -6361,12 +6361,13 @@ function tutorialSpawnDummy(g){
 function tutorialHitDummy(g,b){
   const t=g._tut;if(!t||t.phase!=='aim'||!t.dummy)return;
   const d=t.dummy;t.hits++;d.flash=0.10;
-  g.fx.push({type:'burst',x:b.x,y:b.y,t:0.25,color:'#ffe1a0',n:8});
-  g.fx.push({type:'text',x:b.x,y:b.y-20,t:0.7,text:'命中 '+Math.min(3,t.hits)+' / 3',color:'#ffe7a0'});
+  g.fx.push({type:'burst',x:b.x,y:b.y,t:0.25,color:'#ffe1a0',n:8,tutFx:true});
+  g.fx.push({type:'text',x:b.x,y:b.y-20,t:0.7,text:'命中 '+Math.min(3,t.hits)+' / 3',color:'#ffe7a0',tutFx:true});
   try{sndHit(0)}catch(e){}
   if(t.hits>=3){
     t.phase='pickup';t.n=3;t.dummy=null;
     g.enemies=g.enemies.filter(e=>!e.tutDummy);
+    g.fx=g.fx.filter(f=>!f.tutFx);
     t.pickup={x:CELL_W+420,y:CELL_H+170};
     beep(760,0.10,'triangle',0.05);
   }
@@ -6454,7 +6455,10 @@ function drawTutorialOverlay(g){
     ctx.fillStyle=gl;ctx.beginPath();ctx.arc(m.x,m.y+bob,24,0,Math.PI*2);ctx.fill();
     ctx.fillStyle='#f6e4b0';roundRect(m.x-7,m.y+bob-13,14,20,2);ctx.fill();
     ctx.fillStyle='#b58b4a';ctx.fillRect(m.x-7,m.y+bob-13,14,3);ctx.fillRect(m.x-1,m.y+bob-16,2,5);
-    ctx.fillStyle='#ffe4a8';ctx.font=font(9,true);ctx.textAlign='center';ctx.fillText('功法残页',m.x,m.y-24+bob);
+    ctx.font=font(9,true);ctx.textAlign='center';ctx.textBaseline='alphabetic';
+    const lw=ctx.measureText('功法残页').width;
+    ctx.fillStyle='rgba(10,8,18,0.78)';roundRect(m.x-lw/2-5,m.y-24+bob-11,lw+10,15,4);ctx.fill();
+    ctx.fillStyle='#ffe4a8';ctx.fillText('功法残页',m.x,m.y-24+bob);
   }
   if(st==='dash'){
     const bx=(CELL_W+462)-g.camX,beat=0.5+0.5*Math.sin(now/220);
