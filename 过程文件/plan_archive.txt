@@ -1,0 +1,76 @@
+[assistant]
+We need respond in plan mode with updated plan? Wait plan mode remains active. User gave feedback on plan. We should call exit_plan_mode with revised plan. But before, efficiency nudge; could compress eligible ranges, but not strictly necessary. We need be careful: We only need produce revised plan. Should we use tool exit_plan_mode now. But note user asked "这个剧情再加一些..." so revise plan. Let's make concise yet complete addition in a full plan (since exit_plan_mode needs complete plan). We should include all earlier plan content + expanded story. We can likely skip compression because it's advisory and our task is quick; but the developer says execute silently compress if used. I'll skip compression since active plan context needed and not overflow; though system says "Compress by need". Fine.
+
+Craft revised plan with expanded story beats and integrated tutorials. Keep details accurate:
+
+Game facts:
+- Items: 气血丹 pill heal 20 HP; 清心丹 qingxin: if lizhiActive (邪修)恢复35理智 else回10气血; 灵力丹 lingdan: 回30%灵力上限; 符箓: 封主动秘术、3次、境界不够可耗更多灵力强用.
+- Items acquired via `applyPickup` line 3774; `addItem` line 3760; `addFulu` 3768; useItem line 3880; useFulu 3844.
+- Gongfa attributes `GONGFA_ATTR` line 125-132: 金攻/射程，木杀怪回血，水移速瞬身，火灼烧，土减伤气血上限，邪修为升但理智降.
+- Gongfa learn success `trainGongfa`: line 3981 `g.gongfaLearnedRun[gfid]=true`; trigger attr first learned there.
+- breakRealm line 4046: big=realmPhase>=2 transitions major realm; loops 8 realms. Trigger realm beat when big and new realm seen false; store meta.story keys; should be after `meta.realm` save.
+- FirstMishu pickup `mishuInv.push(pk.mid)` line 3803.
+- FirstGongfa pickup line 3790.
+- FirstFulu applyPickup 3810.
+- FirstPill/ qingxin/lingdan line 3821.
+- Apothecary firstShop/stairs etc.
+
+Presentation model:
+- Full-screen skippable dialogue for "重剧情": 序章, 首次死亡, 首次各属性修成? Actually let's define chunks:
+   * 全屏剧情(可点击/跳过)：序章、首次死亡回殿、首次踏入每个大境界(筑基/金丹/元婴/化神/合体/大乘/渡劫 7条)、首次修成六系各第一条功法(6条)、3/6层大妖王、4层初入、飞升。Many full screen interruptions though ~16 across a full progression; fine because milestones spread out and skippable. Could make attributes full screen 1-2 sentences, triggered after meditation close; okay.
+   * 轻量独白条（不暂停）：首次拿到功法、秘术、3种丹、符箓，显示2行，并同步 `#guideBar` 显示键帽+操作提示；对战斗干扰低，更像自言自语并自然嵌入教程。
+   * Hmm firstGongfa could trigger while picking up in room; full screen would pause combat. So light strip.
+- Speakers: 旁白 / 你 / 轮回殿主. First major beat could是由「你」自语 for realm/attr. `firstDeath` & hall return & ascend by 殿主; floor3/4/6 mix 殿主 whisper ("殿主的声音从魂玉里传来"?) We can label speaker "轮回殿主" via 魂玉传声 even in tower; or make 3/6层由"你"的独白 about塔; but user says not necessarily殿主; variety good:
+   - floor3/6 maybe `你`内心 self-talk? The previous plan had 殿主; now can keep 殿主 only for hall/death/ascend and floor4 maybe, and use你 for attribute/realm/item pickups, 旁白 for序章 and environmental descriptions. Good.
+
+Let's finalize dialogue list:
+- 首次拿到功法 (light): `你：「识海里多了几行字……这就是功法？寻个没有妖气的地方，按 T 静心参悟。」` guide: `T 脱战参悟功法，答题攒进度`
+- 首次拿到秘术 (light): `你：「秘术卷轴？和功法不一样。先收进识海，回头按 T 参悟。」` guide: `T 按页切换到「秘术」参悟；修成后 Tab 开法诀盘，数字键 1–6 施放` (need maybe stop; guideBar can show summarized text).
+- 首次气血丹: `你：「气血丹，闻着有药香。受伤时，能救命。」` guide `R 服当前选中的丹（回 20 气血）；滚轮/点道具栏切换选中格`
+- 首次清心丹: `你：「清心丹……能压住邪修的躁，也能缓一口气。」` guide `R 服清心丹：邪修时回理智，平时回 10 气血`
+- 首次灵力丹: `你：「灵力丹。灵力见底的时候，它能再撑一式法诀。」` guide `R 服灵力丹，回复约三成灵力上限`
+- 首次符箓: `你：「符里封着一式秘术，能用三次。境界不够硬撕，会多耗灵力。」` guide `滚轮选中符箓，按 R 激发；一张三用，用完化灰`
+- Could include first 灵石? Maybe not requested; skip.
+- First loot / first shop/stairs tutorial steps from previous plan remain as pure guide prompts not story dialogue; fine.
+
+Attributes (full? short dialog panel maybe 1-2 lines):
+  - 金：`你：「金气锋锐……剑更快，也够得更远。原来功法也有自己的脾气。」`
+  - 木：`你：「木主生发。杀妖之后，气血会自己流回来一点。」`
+  - 水：`你：「水无常形，身法轻了，瞬身也更快了。」`
+  - 火：`你：「火气缠在法球上，打中的妖还要再烧一阵。」`
+  - 土：`你：「土性厚重，气血更足，也经打些。」`
+  - 邪：`你：「以魂养煞，杀得越快，修为涨得越快……可理智也会被一点点吞掉。」`
+ Trigger: first successful `trainGongfa` of that attr (修成, not just pickup). Guide not needed.
+- Realms lines:
+  - 筑基: 旁白/你：`「浊气沉下去了，灵力像泉水一样稳在气海里。这一步，叫筑基。」`
+  - 金丹: `「灵力在丹田里凝成了一颗丹……我能感觉到，自己比从前更重了。」`
+  - 元婴: `「丹田里坐着一个极小的自己，闭着眼，像在打坐。原来这就是元婴。」`
+  - 化神: `「神识铺开了，连墙缝里的风声都听得见。化神——这一世，竟走到了这里。」`
+  - 合体: `「肉身与神魂不再分彼此，灵力一涨，便如潮水漫过四肢百骸。」`
+  - 大乘: `「再往上，只差一步就要叩问天门。塔里的妖气，仿佛也静了一瞬。」`
+  - 渡劫: `「头顶隐隐有雷声滚过。渡劫……再往前一步，就是这方天地不肯放人了。」`
+ Trigger: `breakRealm` big=true; each realm index first reached; key `realm_1..7`. Phase breakthroughs keep existing effect/sound only, no dialogue (to avoid 24 interruptions). Explicit.
+- Existing major story beats from first plan unchanged + additional firstMishu. Could add `firstFulu` maybe use "first拿到药/符". Good.
+- 首次进入商店, 首次下楼 still guide-only; maybe could add self-talk for first灵石/shop but not needed.
+- Tutorial integration:
+  - In guideBar, when light monologue triggered, story line and guide hint share same `#guideBar` panel: 2 rows/compact; after 5s or click × story line hides, but tutorial hint stays until action completed. This is very natural.
+  - Full-screen story triggers suppress guide bar temporarily; queue hints; resume after close.
+- Storage keys:
+  `meta.story.seen` for: prologue, firstDeath, floor3Clear, floor4Enter, floor6Clear, ascend, realm_1..realm_7, attr_jin/mu/shui/huo/tu/xie, firstGongfa, firstMishu, firstPill, firstQingxin, firstLingdan, firstFulu.
+  `meta.guide.done` for move, aim, dash, pill, qingxin, lingdan, fulu, meditate, mishu_cast, shop, stairs.
+  maybe guide queue is runtime only not persisted; trigger guide step when story beat fires or when condition met. Need ensure if story was seen before update, guide steps still trigger independently (so existing save doesn't miss tutorial). Plan: guide steps trigger independently by events, not dependent on story unseen; story only sets first time. Good detail.
+- Old saves migration: default object; existing save progress doesn't auto-play序章; guide steps that reference already-done actions? Could initialize? Keep guide done for actions player already did? Hard to know; simplest `meta.guide.done` empty for old saves; triggers when first relevant event happens; old player might get beginner hint but can hide via ×/disable in help. Maybe say old存档同样可在帮助面板点「重开新手引导」/「关闭引导」; not critical.
+- Testing additions: each story beat fired once & persisted; item first pickup each type; attribute first learned each key; realm big only not phase; light overlay doesn't pause; full overlay pauses; guide transitions.
+
+Now final plan via exit_plan_mode. Need include music section from earlier unchanged (can shorten slightly but include full enough). Let's produce.
+
+[assistant • exit_plan_mode]
+{"plan":"# 锁妖塔：在线配乐 + 分阶段剧情与新手引导（扩充版）\n\n音乐仍由我去网上找可免费使用的曲目（优先 CC0 / Pixabay 免费授权，不靠你提供素材），下载后核对授权再内嵌。剧情按你选的「分阶段剧情线」扩充：不再什么都让殿主说——**旁白、你的内心独白、殿主**三种口吻，首次拿功法、秘术、丹药、符箓、修成各属性功法、突破各大境界都加戏，并让新手引导从这些独白里自然带出来。\n\n## 一、配乐（网上找曲 + 内嵌 + 场景切换）\n\n1. **搜曲与授权**：从 Pixabay Music（如 [Mystical Guzheng Journey](https://pixabay.com/music/beats-mystical-guzheng-journey-143598/)、[Chinese Bamboo Flute & Guzheng](https://pixabay.com/music/china-chinese-bamboo-flute-amp-guzheng-relaxing-zen-music-618302/)）和 OpenGameArt 的 CC0 曲目（如 [Fool's Philosophy](https://opengameart.org/content/fools-philosophy)）挑 4 首；不用需要署名的 CC-BY。原文件放 `素材/音乐/`，新建 `音频素材清单.md` 登记曲名、作者、来源链接、授权类型、下载日期和处理记录。\n2. **处理**：本机 `ffmpeg` 裁成首尾自然的循环、统一响度、转单声道 96~112 kbps MP3，每首 ≤1.5 MB，4 首约 4~6 MB（内嵌后 HTML 约增 6~8 MB）。保留原文件。\n3. **曲目**：`main` 主界面/序章/存档与结算（空灵古筝+笛）、`explore` 塔内普通房/商店/静室（低沉氛围）、`battle` 有妖房间（鼓点+拨弦）、`boss` 大妖王/Boss（节奏最紧）；轮回殿复用 `main` 压低音量。\n4. **程序**：新增 `BGM_RAW`、`bgmInit/load/play/update/setMuted`；首次按键或点击后解码播放；独立 `bgmBus` 与 0.9 秒交叉淡入淡出。按场景/`inBattle(g)`/Boss 房自动切曲，暂停/帮助/参悟时音乐降到 35%；失焦暂停。`meta.bgm` 默认开（老存档之前关了音效的，音乐默认也关）；`V` 仍切音效，新增 `N` 切音乐；暂停面板与帮助面板同步显示。解码失败只静音不报错。\n\n## 二、分阶段剧情线（扩充）\n\n保留现有五句殿主低语与世界观，不直呼「韩立」，玩家只叫「你」；轮回原因留到九层后。剧情分两档呈现，避免每个小发现都全屏打断：\n\n### A. 全屏剧情对话（点击/空格继续，Esc 跳过，打开时冻结游戏与输入）\n\n1. **序章「入塔」**（首次选空存档开始新局，4 屏，旁白）：① 你从大梦里醒来，掌心攥着半枚魂玉，梦里有人唤你，却听不清名字；② 抬头是九层妖塔，塔下石碑三个字「锁妖塔」；③ 识海一句话：「往上走。走到塔顶，把欠下的还了。」④ 第一层石门在身后合拢，你握紧魂玉踏入塔中。\n2. **首次死亡后回到轮回殿**（殿主）：「死了？不必惊慌。塔里的死，不过是把这一世的名字抹去重写。」「魂玉留下，悟过的东西留下。其余的，下一世再挣。」\n3. **首次修成某种属性的功法**（6 条，你的独白，触发点火 `trainGongfa` 成功写入 `g.gongfaLearnedRun[gfid]=true` 之后）：\n   - 金：「金气锋锐……剑更快，也够得更远。原来功法也有自己的脾气。」\n   - 木：「木主生发。杀妖之后，气血会自己流回来一点。」\n   - 水：「水无常形。身法轻了，瞬身也更快了。」\n   - 火：「火气缠在法球上，打中的妖还要再烧一阵。」\n   - 土：「土性厚重。气血更足，也更经打些。」\n   - 邪：「以魂养煞，杀得越快修为涨得越快……可理智也会被一点点吞掉。」\n4. **首次踏入每个大境界**（7 条，你的独白，触发点 `breakRealm` 中 `big` 跨大境界且该境界首次到达时；前/中/后期小突破不另加剧情，只保留现有特效音效）：\n   - 筑基：「浊气沉下去了，灵力像泉水一样稳在气海里。这一步，叫筑基。」\n   - 金丹：「灵力在丹田里凝成了一颗丹……我能感觉到，自己比从前更重了。」\n   - 元婴：「丹田里坐着一个极小的自己，闭着眼，像在打坐。原来这就是元婴。」\n   - 化神：「神识铺开了，连墙缝里的风声都听得见。化神——这一世，竟走到了这里。」\n   - 合体：「肉身与神魂不再分彼此，灵力一涨，便如潮水漫过四肢百骸。」\n   - 大乘：「再往上，只差一步就要叩问天门。塔里的妖气，仿佛也静了一瞬。」\n   - 渡劫：「头顶隐隐有雷声滚过。渡劫……再往前一步，就是这方天地不肯放人了。」\n5. **塔内阶段节点**（殿主或旁白）：击败第三层大妖王——殿主：「第三层……已经很久没有人走到这里了。」「你身上的魂火，和很久以前那个人很像。别急着问，先往上走。」；首次踏足第四层——旁白：「九层妖塔，每三层镇着一头大妖。前头三层，不过是试你够不够格进门。从现在起，妖气会吃人。」；击败第六层大妖王——殿主：「六层了。再往上，塔就不肯再把你当外人看了。」「我把魂玉的真相留到第九层。你若怕，现在回头还来得及。」；飞升后回到轮回殿——殿主：「九层已尽，你终于替我把这盏灯点亮了。」「魂玉还差最后一块。下一世你再来，我告诉你——我等的究竟是谁。」\n\n### B. 轻量独白条 + 教程提示（不暂停战斗，自然带出新手引导）\n\n- 画布下方固定高度 `#guideBar` 改成两行小条：**上行「你：……」内心独白，淡入显示约 5 秒（可点 × 收起）；下行键帽+操作提示的引导条保留到玩家真正完成动作。** 不遮挡游戏画面，`fitCanvas()` 把高度计入，不抖动。\n- 首次拿到东西时在 `applyPickup`（以及 `addItem`/`addFulu` 成功处）触发一次，自言自语同时带出键位：\n   - 首次拿到**功法卷轴**：「识海里多了几行字……这就是功法？寻个没有妖气的地方，静下心参悟。」→ 提示 `T 脱战参悟功法，答题攒进度`。\n   - 首次拿到**秘术卷轴**：「秘术卷轴？和功法不一样。先收进识海，回头按 T 参悟。」→ 提示 `T 切到「秘术」页参悟；修成后 Tab 开法诀盘，数字键 1~6 施放`。\n   - 首次拿到**气血丹**：「气血丹，闻着有药香。受伤时，能救命。」→ 提示 `R 服当前选中的丹，回 20 气血；滚轮/点道具栏切换选中格`。\n   - 首次拿到**清心丹**：「清心丹……能压住邪修的躁，也能缓一口气。」→ 提示 `R 服清心丹：邪修时回理智，平时回 10 气血`。\n   - 首次拿到**灵力丹**：「灵力丹。灵力见底的时候，它能再撑一式法诀。」→ 提示 `R 服灵力丹，回约三成灵力上限`。\n   - 首次拿到**符箓**：「符里封着一式秘术，能用三次。境界不够硬撕，会多耗灵力。」→ 提示 `滚轮选中符箓，按 R 激发；一张三用，用完化灰`。\n- 其余纯操作引导照旧在对应时机出现，不配剧情或只配一句独白：移动 / 射击 / 瞬身 / 商店购买 E / 楼梯 E / 首次修成主动秘术后的法诀盘。\n- 同一时刻只显示一条提示，多条排队；暂停、帮助、参悟、图鉴、拾取介绍卡、全屏剧情、Boss 登场/顿帧期间不弹不推进。引导步骤独立判断（老存档没看过新剧情也不会漏引导），帮助面板底部加「重看序章」「重开新手引导」；主界面左下角加「序章回顾」（看过序章才出现）。\n\n### C. 数据与实现\n\n- `defaultMeta()`/`loadMeta()` 新增 `meta.story = {v:1, seen:{}}` 与 `meta.guide = {v:1, done:{}}`，老存档补齐、不丢原字段。\n- `seen` 键：`prologue, firstDeath, floor3Clear, floor4Enter, floor6Clear, ascend, realm_1..realm_7, attr_jin/mu/shui/huo/tu/xie, firstGongfa, firstMishu, firstPill, firstQingxin, firstLingdan, firstFulu`；每段播完/跳过后立即 `saveMeta()`，一生只播一次。\n- `guide.done` 键：`move, aim, dash, pill, qingxin, lingdan, fulu, meditate, mishu_cast, shop, stairs`；由真实动作完成（移动距离、开火/击杀、瞬身、服对应丹、激发符箓、按 T、法诀盘施放、购买、下楼）。\n- 新全局剧情层 `storyOverlay`（与 `g.intro` 拾取介绍卡分开），支持旁白/你/殿主三种说话人；全屏型冻结 `updateRun`/`updateHall` 和鼠标开火；独白条型不冻结。触发点：`startRun` 前弹序章；`endRun` 后回轮回殿弹 `firstDeath`/`ascend`；`breakRealm` 弹境界独白；`trainGongfa` 弹属性独白；`applyPickup` 弹物品/秘术/功法独白；第 3/6 层 Boss 死亡与首次下到第 4 层入队对应节点。\n\n## 三、验证、文档与提交\n\n1. 动工前备份 `备份/游戏/锁妖塔_备份_音乐剧情前.html`；脚本和下载中间文件放 `过程文件/`，原始音频放 `素材/音乐/`。\n2. 测试：抽出全部内联脚本 `node --check`；Node 桩验证——老存档迁移不丢字段；所有剧情键只触发一次、全屏层冻结输入/关闭恢复、独白条不冻结；六系属性仅在首次修成时触发；大境界独白只在跨大境界时触发、前中后期不触发；每种丹/符/功法/秘术首次拾取各触发一次；引导各步骤动作判定、排队、重置；BGM 状态机/静音/降音量/解码失败不抛错；帮助面板加行/引导条不溢出。FFprobe 校验 4 首曲目时长/码率/循环端点，浏览器实测控制台无报错（听感需你实机确认）。\n3. 文档：更新 `需求记录.md` 已确认需求；`工作记录.md` 顶部加 2026-12-24 条目（曲目授权/大小/剪辑参数、剧情表、触发点、坑、测试结果）；新建 `音频素材清单.md`。\n4. 提交：分 `art:`（音频素材与清单）和 `feat:`（剧情/引导/音乐逻辑）提交并尝试 push；网络不通就告诉你本地提交号，让你在 PowerShell 里推（`4286d8a` 也仍待你推）。"}
+
+[tool • exit_plan_mode]
+<acp tokens="21" type="exit_plan_mode" time="2026-12-24 19:21:49">m00928</acp>
+Plan approved — plan mode exited; carry out the plan starting with your next step.
+
+[system]
+<acp tokens="17" type="text" time="2026-12-24 19:21:49">m00929</acp>
+Plan mode is inactive. The plan-mode instructions no longer apply.

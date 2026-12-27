@@ -1,0 +1,28 @@
+{
+  "format": "dsh-drawai",
+  "schemaVersion": 1,
+  "id": "164388cb-03ce-4c87-b770-8555b8741aeb",
+  "pages": [
+    {
+      "id": "82fe7cd0-f5a6-466a-bd9c-a7098bd9c1e8",
+      "name": "未命名画布-my1e7n5h",
+      "doc": {
+        "version": 2,
+        "meta": {
+          "pinned": true
+        },
+        "nodes": [],
+        "edges": [],
+        "layers": [
+          {
+            "id": "1",
+            "name": "",
+            "visible": true,
+            "locked": false
+          }
+        ],
+        "labels": []
+      }
+    }
+  ]
+}

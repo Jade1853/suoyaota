@@ -6219,7 +6219,11 @@ function renderMenu(){
   const bgW=bg&&bg.width?VH*(bg.width/bg.height):VW; // 底图按高度等比铺开，不出形变
   const bgX=(VW-bgW)/2;
 
-  // 一、底图：AI 生成的九层妖塔夜景。画面加宽后不拉伸全图，只把左右两侧用边缘像素延展，接住暗角
+  // 一、底图：AI 九层妖塔夜景 + 极缓推镜（慢推镜头，让画面“活着”，去掉静态贴图感）
+  const pz=1.015+0.025*(0.5-0.5*Math.cos(t*0.31));
+  const ppx=Math.sin(t*0.17)*6, ppy=Math.cos(t*0.13)*4;
+  ctx.save();
+  ctx.translate(VW/2,VH/2);ctx.scale(pz,pz);ctx.translate(-VW/2+ppx,-VH/2+ppy);
   if(bg&&bg.width){
     if(bgX>0.5){
       // 两侧补边：取底图最边缘一列横向铺开，再用模糊抹掉拉伸条纹，看起来像夜色向画面外延
@@ -6233,6 +6237,7 @@ function renderMenu(){
   }else{
     ctx.fillStyle='#0a0a12';ctx.fillRect(0,0,VW,VH);
   }
+  ctx.restore();
 
   // 二、整体压暗 + 四角暗角，把画面收成一口井（中心略偏右，别压掉左侧的塔）
   ctx.fillStyle='rgba(4,5,12,0.25)';ctx.fillRect(0,0,VW,VH);
@@ -6241,6 +6246,23 @@ function renderMenu(){
   vg.addColorStop(0.62,'rgba(2,3,8,0.18)');
   vg.addColorStop(1,'rgba(0,0,0,0.66)');
   ctx.fillStyle=vg;ctx.fillRect(0,0,VW,VH);
+
+  // 二层半：背景战斗剪影——几道缓慢飘移的妖影，叠在夜色里，像远处正打着（零素材，用现有精灵压暗）
+  if(IMG.bone){
+    const sil=['evil','bone','fox','tree'];
+    ctx.save();
+    for(let i=0;i<4;i++){
+      const im=IMG[sil[i]]; if(!im||!im.width)continue;
+      const sx=((i*236 + t*(7+i*3)) % (VW+220)) -110;
+      const sy=VH*0.60 + Math.sin(t*0.6+i*1.7)*7 + i*9;
+      const hh=52+i*11, ww=hh*im.width/im.height;
+      ctx.globalAlpha=0.13;
+      ctx.filter='brightness(0.32) saturate(0.4)';
+      ctx.drawImage(im,sx, sy-hh, ww, hh);
+    }
+    ctx.filter='none';ctx.globalAlpha=1;
+    ctx.restore();
+  }
 
   // 三、灵光：缓慢上浮的星火，明暗各自呼吸
   if(!menuMotes.length){
@@ -6359,13 +6381,39 @@ function drawKeyHints(){
   drawTextCenter('移动 · 瞄准射击 · 瞬身',286,'#8a8478',8);
 }
 
+const _btnPress={};
 function drawButton(rect,label){
+  const hov=hitBtn(rect);
+  const down=hov&&mouse.down;
+  // 按压值：按下快速压到底，松开带一点回弹地弹回（弹簧近似）
+  let p=_btnPress[label]||0;
+  p = down ? Math.min(1,p+0.34) : Math.max(0,p*0.70);
+  _btnPress[label]=p;
+  const lift=3*(1-p);                 // 未按时抬起 3px，露出下面的“厚度”
+  const x=rect.x, y=rect.y-lift, w=rect.w, h=rect.h;
+  // 底部厚度（深色石台）
+  ctx.fillStyle='#241a06';
+  roundRect(rect.x, rect.y+2, rect.w, rect.h, 12);ctx.fill();
+  ctx.fillStyle='rgba(10,7,1,0.55)';
+  roundRect(rect.x+1, rect.y+3, rect.w-2, rect.h, 12);ctx.fill();
+  // 面板：悬停提亮
   const pulse=0.5+Math.sin(performance.now()/320)*0.5;
-  ctx.fillStyle='rgba(232,200,96,'+(0.15+pulse*0.12)+')';
-  roundRect(rect.x,rect.y,rect.w,rect.h,12);ctx.fill();
-  ctx.strokeStyle='#c8a860';ctx.lineWidth=1;
-  roundRect(rect.x+0.5,rect.y+0.5,rect.w-1,rect.h-1,12);ctx.stroke();
-  const cx=rect.x+rect.w/2,cy=rect.y+rect.h/2;
+  const base=hov?0.28:0.15;
+  ctx.fillStyle='rgba(232,200,96,'+(base+0.05*(1-p)).toFixed(3)+')';
+  roundRect(x,y,w,h,12);ctx.fill();
+  // 顶部内高光（按下时被压掉）
+  ctx.fillStyle='rgba(255,245,200,'+((hov?0.5:0.30)*(1-p*0.85)).toFixed(3)+')';
+  roundRect(x+2,y+2,w-4,3,2);ctx.fill();
+  // 边框
+  ctx.strokeStyle=hov?'#ffe08a':'#c8a860';ctx.lineWidth=1;
+  roundRect(x+0.5,y+0.5,w-1,h-1,12);ctx.stroke();
+  if(hov&&!down){ // 悬停时一圈柔光
+    ctx.save();ctx.globalAlpha=0.35+0.25*pulse;
+    ctx.shadowColor='rgba(255,225,150,0.9)';ctx.shadowBlur=10;
+    ctx.strokeStyle='rgba(255,225,150,0.5)';ctx.lineWidth=1;
+    roundRect(x+0.5,y+0.5,w-1,h-1,12);ctx.stroke();ctx.restore();
+  }
+  const cx=x+w/2, cy=y+h/2;
   ctx.save();
   ctx.textAlign='center';
   ctx.textBaseline='middle';
@@ -6373,7 +6421,7 @@ function drawButton(rect,label){
   ctx.lineWidth=3;
   ctx.strokeStyle='rgba(70,46,12,0.95)';
   ctx.strokeText(label,cx,cy+0.5);
-  ctx.fillStyle='#ffefb0';
+  ctx.fillStyle=hov?'#fff6cf':'#ffefb0';
   ctx.fillText(label,cx,cy+0.5);
   ctx.restore();
   ctx.textAlign='left';
