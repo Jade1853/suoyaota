@@ -1034,8 +1034,12 @@ const randi=(a,b)=>Math.floor(rand(a,b+1));
 const pick=arr=>arr[Math.floor(Math.random()*arr.length)];
 
 let meta=null;
-const SAVE_KEY='suoyata_save_v1';
-function defaultMeta(){return{jade:0,wudao:0,shenhun:0,week:1,perm:{hp:0,atk:0,spd:0,rate:0},runs:0,realm:0,phase:0,gongfaProgress:{},gongfaLearned:{},mishuProgress:{},mishuLearned:{},bgm:true,story:{v:1,seen:{}},guide:{v:1,done:{},muted:false}}}
+let profiles=[];      // 三个独立档案：每档自带 meta（永久成长）与 run（当前这一局）
+let curSlot=-1;       // 当前档案指针
+const SAVE_KEY='suoyata_save_v1';        // 旧版全局 meta（仅迁移用）
+const PROFILE_KEY='suoyata_profiles_v1'; // 新：档案数组
+const ACTIVE_KEY='suoyata_active_v1';    // 新：当前档案指针
+function defaultMeta(){return{jade:0,wudao:0,shenhun:0,week:1,perm:{hp:0,atk:0,spd:0,rate:0},runs:0,gongfaProgress:{},gongfaLearned:{},mishuProgress:{},mishuLearned:{},bgm:true,story:{v:1,seen:{}},guide:{v:1,done:{},muted:false}}}
 // 老存档补齐新字段：没有 story 的老档不突然弹序章；没存过 bgm 的，之前关了音效就默认静音
 function ensureMetaExtras(raw){
   const rawStory=(raw&&raw.story&&raw.story.seen&&typeof raw.story.seen==='object')?raw.story.seen:null;
@@ -1049,27 +1053,72 @@ function ensureMetaExtras(raw){
   meta.guide.v=1;
   if(typeof meta.bgm!=='boolean')meta.bgm=(raw&&raw.sfx===false)?false:true;
 }
-function loadMeta(){
-  try{
-    const s=localStorage.getItem(SAVE_KEY);
-    const d=defaultMeta();
-    let rawObj=null;
-    if(s){rawObj=JSON.parse(s);meta=Object.assign(d,rawObj);}else{meta=d;}
-    meta.perm=Object.assign(defaultMeta().perm,meta.perm||{});
-    meta.gongfaProgress=meta.gongfaProgress||{};
-    meta.gongfaLearned=meta.gongfaLearned||{};
-    meta.mishuProgress=meta.mishuProgress||{};
-    meta.mishuLearned=meta.mishuLearned||{};
-    if(typeof meta.realm!=='number'||!isFinite(meta.realm)||meta.realm<0)meta.realm=0;
-    if(typeof meta.phase!=='number'||!isFinite(meta.phase)||meta.phase<0||meta.phase>2)meta.phase=0;
-    for(const k of ['jade','wudao','shenhun','week','runs']){
-      if(typeof meta[k]!=='number'||!isFinite(meta[k])||meta[k]<0)meta[k]=d[k];
-    }
-    meta.week=Math.max(1,Math.floor(meta.week));
-    if(rawObj)ensureMetaExtras(rawObj);
-  }catch(e){meta=defaultMeta()}
+// 档案里的 meta 统一过默认值与合法性；境界不存这里（只属于单局 run）
+function normMeta(raw){
+  const m=Object.assign(defaultMeta(),raw||{});
+  m.perm=Object.assign(defaultMeta().perm,m.perm||{});
+  m.gongfaProgress=m.gongfaProgress||{};
+  m.gongfaLearned=m.gongfaLearned||{};
+  m.mishuProgress=m.mishuProgress||{};
+  m.mishuLearned=m.mishuLearned||{};
+  delete m.realm;delete m.phase;
+  for(const k of ['jade','wudao','shenhun','week','runs']){
+    if(typeof m[k]!=='number'||!isFinite(m[k])||m[k]<0)m[k]=defaultMeta()[k];
+  }
+  m.week=Math.max(1,Math.floor(m.week));
+  const prev=meta;meta=m;
+  try{ensureMetaExtras(raw||{})}finally{meta=prev}
+  return m;
 }
-function saveMeta(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(meta))}catch(e){}}
+function blankProfile(name){return{name:name||'',savedAt:0,meta:defaultMeta(),run:null,pct:0}}
+function saveProfiles(){try{localStorage.setItem(PROFILE_KEY,JSON.stringify(profiles))}catch(e){}}
+function loadProfiles(){
+  try{
+    const a=JSON.parse(localStorage.getItem(PROFILE_KEY)||'null');
+    if(Array.isArray(a)&&a.length){
+      const out=[];
+      for(let i=0;i<SLOT_COUNT;i++){
+        const p=a[i];
+        out.push(p&&p.meta?{name:p.name||'',savedAt:p.savedAt||0,meta:normMeta(p.meta),run:p.run||null,pct:p.pct||0}:null);
+      }
+      return out;
+    }
+  }catch(e){}
+  return migrateProfiles();
+}
+// 旧档一次迁移：旧槽的 metaSnapshot/data → 档案的 meta/run；空槽保持空，不从别处继承
+function migrateProfiles(){
+  let oldSlots=null;try{const a=JSON.parse(localStorage.getItem(SLOT_KEY)||'null');oldSlots=Array.isArray(a)?a:null}catch(e){}
+  let oldGlobal=null;try{oldGlobal=JSON.parse(localStorage.getItem(SAVE_KEY)||'null')}catch(e){}
+  const out=[];
+  for(let i=0;i<SLOT_COUNT;i++){
+    const s=oldSlots&&oldSlots[i];
+    if(s&&(s.data||s.metaSnapshot)){
+      out.push({name:s.name||('修行者'+(i+1)),savedAt:s.savedAt||0,meta:normMeta(s.metaSnapshot||oldGlobal||{}),run:s.data||null,pct:s.pct||0});
+    }else out.push(null);
+  }
+  if(!out.some(Boolean)&&oldGlobal)out[0]={name:'修行者1',savedAt:0,meta:normMeta(oldGlobal),run:null,pct:0};
+  return out;
+}
+function createProfile(idx){
+  profiles[idx]=blankProfile('修行者'+(idx+1));
+  curSlot=idx;meta=profiles[idx].meta;
+  localStorage.setItem(ACTIVE_KEY,String(idx));
+  saveProfiles();
+  return profiles[idx];
+}
+function loadMeta(){
+  profiles=loadProfiles();
+  let idx=parseInt(localStorage.getItem(ACTIVE_KEY)||'-1',10);
+  if(!(idx>=0&&idx<SLOT_COUNT&&profiles[idx])){
+    idx=-1;for(let i=0;i<SLOT_COUNT;i++)if(profiles[i]){idx=i;break}
+  }
+  curSlot=idx;
+  meta=idx>=0?profiles[idx].meta:defaultMeta();
+  if(idx>=0)localStorage.setItem(ACTIVE_KEY,String(idx));
+  saveProfiles();
+}
+function saveMeta(){if(curSlot>=0&&profiles[curSlot])profiles[curSlot].meta=meta;saveProfiles();}
 
 // ===== 局内存档：多槽位存读档 =====
 const SLOT_KEY='suoyata_slots_v1';
@@ -1186,48 +1235,41 @@ function runProgress(g){
   const local=(visited*0.4+cleared*0.6)/perFloor;
   return Math.max(0,Math.min(100,Math.round(((g.floor-1)+local)/FLOORS*100)));
 }
+// 档案存档：把当前 meta + 当前这一局写进第 idx 个档案
 function writeSlot(idx,name){
   if(!game)return false;
-  const slots=loadSlots();
-  slots[idx]={
-    name:name||('存档 '+(idx+1)),savedAt:Date.now(),time:Math.floor(game.time||0),
-    floor:game.floor,week:game.week,pct:runProgress(game),data:serializeRun(game),
-    // 永久数据也随存档独立保存，避免空档沿用别的存档的魂玉/周目/境界
-    metaSnapshot:JSON.parse(JSON.stringify(meta))
-  };
-  saveSlots(slots);
+  const p=profiles[idx]||blankProfile();
+  p.name=name||p.name||('修行者'+(idx+1));
+  p.savedAt=Date.now();
+  p.meta=meta;
+  p.run=serializeRun(game);
+  p.pct=runProgress(game);
+  if(curSlot<0){curSlot=idx;}
+  else if(curSlot!==idx){profiles[curSlot]=null;curSlot=idx;} // 存到别的槽=把当前档案挪过去，避免出现两份
+  profiles[idx]=p;
+  localStorage.setItem(ACTIVE_KEY,String(idx));
+  saveProfiles();
   return true;
 }
+// 切档案：只载入该档案，绝不复制/覆盖别的档案
 function readSlot(idx){
-  const slots=loadSlots(),s=slots[idx];
-  if(!s||!s.data)return false;
+  const p=profiles[idx];
+  if(!p)return false;
+  curSlot=idx;localStorage.setItem(ACTIVE_KEY,String(idx));
+  meta=p.meta;
+  if(!p.run){game=null;return true;} // 档案在、但没有未完成的局：由入口开新局
   try{
-    game=deserializeRun(s.data);
+    game=deserializeRun(p.run);
     game.slotIdx=idx;
-    // 恢复该存档自己的永久数据（魂玉/悟道/神魂/周目/境界/轮回殿强化/参悟进度）
-    const rawSnap=s.metaSnapshot||{};
-    meta=Object.assign(defaultMeta(),rawSnap);
-    meta.perm=Object.assign(defaultMeta().perm,meta.perm||{});
-    meta.gongfaProgress=meta.gongfaProgress||{};
-    meta.gongfaLearned=meta.gongfaLearned||{};
-    meta.mishuProgress=meta.mishuProgress||{};
-    meta.mishuLearned=meta.mishuLearned||{};
-    ensureMetaExtras(rawSnap);
-    // 旧存档的房间是按旧画面尺寸（480 宽）生成的，读进来会和现在的镜头对不上，
-    // 表现成"一屏看到两个房间、墙跑到画面外"。这里按当前尺寸把这一层重排一遍。
     if(game.mapW!==CELL_W){
       game.mapW=CELL_W;game.mapH=CELL_H;
       genFloor(game);
       if(game.curRoom)snapCam(game);
       game.slotIdx=idx;
     }
-    saveMeta();
-    // 更新"上次登录"时间，写回存档槽
-    s.savedAt=Date.now();saveSlots(slots);
-    paused=false;
-    scene='run';
-    transition=null;
-    keys['e']=false;
+    p.run=serializeRun(game);p.pct=runProgress(game);p.meta=meta;p.savedAt=Date.now();
+    saveProfiles();
+    paused=false;scene='run';transition=null;keys['e']=false;
     guideCur=null;guideQueue=[];monoCur=null;monoQueue=[];storyOverlay=null;storyQueue=[];
     ensureStarterGuide();
     if(meta.story&&meta.story.seen&&!meta.story.seen.prologue)triggerStory('prologue');
@@ -1235,7 +1277,9 @@ function readSlot(idx){
   }catch(e){return false}
 }
 function deleteSlot(idx){
-  const slots=loadSlots();slots[idx]=null;saveSlots(slots);
+  profiles[idx]=null;
+  if(curSlot===idx){curSlot=-1;meta=defaultMeta();localStorage.removeItem(ACTIVE_KEY);}
+  saveProfiles();
 }
 
 // 存档界面状态
@@ -1249,7 +1293,7 @@ function slotFlash(text){slotMsg=text;slotMsgT=1.8;beep(620,0.08,'triangle',0.05
 function openSlots(mode,fromScene){
   slotReturnScene=fromScene||(mode==='save'?'run':(scene==='hall'?'hall':'menu'));
   slotSceneMode=mode||'start';
-  slotSel=(mode==='save'&&game&&typeof game.slotIdx==='number')?game.slotIdx:0;
+  slotSel=(mode==='save'&&game&&typeof game.slotIdx==='number')?game.slotIdx:(curSlot>=0?curSlot:0);
   slotMsg='';slotMsgT=0;slotDelArm=-1;scene='slots';paused=true;
 }
 function closeSlots(){
@@ -1258,54 +1302,60 @@ function closeSlots(){
 }
 // 主操作按钮：保存 / 空档开始新局 / 旧档继续
 function slotPrimary(){
-  const slots=loadSlots(),s=slots[slotSel];
+  const p=profiles[slotSel];
   if(slotSceneMode==='save'){
     if(!game){slotFlash('当前没有进行中的对局');return}
-    const ok=s?writeSlot(slotSel,s.name):writeSlot(slotSel,'');
+    const ok=p?writeSlot(slotSel,p.name):writeSlot(slotSel,'');
     if(!ok){slotFlash('保存失败');return}
     game.slotIdx=slotSel;
-    slotFlash('已保存到存档 '+(slotSel+1));
+    slotFlash('已保存到档案 '+(slotSel+1));
     return;
   }
-  if(!s){
-    // 空档是全新开始：第一次先走一遍独立的新手试炼，不碰任何永久数据
+  if(!p){
     if(!tutorialSeen()){startTutorial('new');return;}
-    meta=defaultMeta();saveMeta();
+    createProfile(slotSel);
     startRun();game.slotIdx=slotSel;
-    writeSlot(slotSel,''); // 新局立即存档，避免忘记手动保存而丢进度
-    slotFlash('新的轮回开始');
+    writeSlot(slotSel,'');
+    slotFlash('新的修行者');
+    return;
+  }
+  if(!p.run){
+    // 档案还在、上一局已结束（死亡/飞升）：沿用永久成长，从第 1 层重开
+    curSlot=slotSel;localStorage.setItem(ACTIVE_KEY,String(slotSel));meta=p.meta;
+    startRun();game.slotIdx=slotSel;writeSlot(slotSel,p.name);
+    slotFlash('重入轮回');
     return;
   }
   if(readSlot(slotSel)){beep(760,0.15,'triangle',0.08);slotFlash('')}
-  else slotFlash('读取失败，存档可能已损坏');
+  else slotFlash('读取失败，档案可能已损坏');
 }
 function slotDelete(){
-  const slots=loadSlots();
-  if(!slots[slotSel]){slotFlash('此存档位为空');return}
+  const p=profiles[slotSel];
+  if(!p){slotFlash('此档案位为空');return}
   if(slotDelArm!==slotSel){slotDelArm=slotSel;slotFlash('再点一次删除以确认');return}
-  deleteSlot(slotSel);slotDelArm=-1;slotFlash('已删除存档 '+(slotSel+1));
+  deleteSlot(slotSel);slotDelArm=-1;slotFlash('已删除档案 '+(slotSel+1));
 }
 function slotRename(){
-  const slots=loadSlots();
-  if(!slots[slotSel]){slotFlash('空存档位无法命名');return}
+  const p=profiles[slotSel];
+  if(!p){slotFlash('空档案位无法命名');return}
   try{
-    const v=window.prompt('给存档 '+(slotSel+1)+' 起个名字：',slots[slotSel].name||'');
+    const v=window.prompt('给修行者 '+(slotSel+1)+' 起个名字：',p.name||'');
     if(v===null)return;
-    const name=String(v).trim().slice(0,16)||('存档 '+(slotSel+1));
-    slots[slotSel].name=name;saveSlots(slots);slotFlash('已重命名');
+    const name=String(v).trim().slice(0,16)||('修行者'+(slotSel+1));
+    p.name=name;saveProfiles();slotFlash('已重命名');
   }catch(e){slotFlash('此环境不支持输入命名')}
 }
 
 function renderSlots(dt){
   ctx.fillStyle='#0a0a12';ctx.fillRect(0,0,VW,VH);
   drawTextCenter('轮 回 殿',22,'#e8c860',18,true);
-  drawTextCenter(slotSceneMode==='save'?'选择存档位保存当前进度':'选择一段轮回：空档从头再来，旧档继续修行',38,'#9a8a70',8);
+  drawTextCenter(slotSceneMode==='save'?'选择存档位保存当前进度':'选择一位修行者：每档独立轮回、独立强化',38,'#9a8a70',8);
   slotBtns=[];slotDelBtns=[];slotActionBtns=[];slotBackBtn=null;slotHallBtn=null;
   if(slotSceneMode==='start'){
     const hb={x:VW-104,y:10,w:92,h:20};
     drawButton(hb,'魂玉强化');slotHallBtn=hb;
   }
-  const slots=loadSlots();
+  const slots=profiles;
   const cardX=32,cardW=VW-64,cardH=56,gap=6,top=48;
   for(let i=0;i<SLOT_COUNT;i++){
     const y=top+i*(cardH+gap),sel=i===slotSel;
@@ -1324,9 +1374,9 @@ function renderSlots(dt){
       ctx.font=font(11,true);ctx.fillStyle=sel?'#ffefb0':'#e8e0c8';
       ctx.fillText(s.name||('存档 '+(i+1)),cardX+46,y+19);
       ctx.font=font(8);ctx.fillStyle='#a89e88';
-      ctx.fillText('第 '+s.floor+' 层/'+FLOORS+' · '+s.week+' 周目 · 完成度 '+Math.round(s.pct||0)+'%',cardX+46,y+33);
+      ctx.fillText('第 '+(s.run?s.run.floor:1)+' 层/'+FLOORS+' · '+s.meta.week+' 周目 · 神魂 '+s.meta.shenhun+' · 完成度 '+Math.round(s.pct||0)+'%',cardX+46,y+33);
       ctx.fillStyle='#8a8496';
-      ctx.fillText('总游戏时间 '+fmtDuration(s.time)+'　上次登录 '+fmtLogin(s.savedAt),cardX+46,y+47);
+      ctx.fillText('总游戏时间 '+fmtDuration(s.run?(s.run.time||0):0)+(s.run?'':'（上一局已结束）')+'　上次登录 '+fmtLogin(s.savedAt),cardX+46,y+47);
       // 卡片右上角删除小按钮
       const db={x:cardX+cardW-30,y:y+7,w:22,h:16,i:i};
       ctx.fillStyle=slotDelArm===i?'#c44444':'rgba(120,60,60,0.55)';
@@ -1336,9 +1386,9 @@ function renderSlots(dt){
       slotDelBtns.push(db);
     }else{
       ctx.font=font(11);ctx.fillStyle='#6a6478';
-      ctx.fillText('空 存 档',cardX+46,y+24);
+      ctx.fillText('新 修 行 者',cardX+46,y+24);
       ctx.font=font(8);ctx.fillStyle='#5a5468';
-      ctx.fillText(slotSceneMode==='save'?'可将当前进度保存于此':'从此处开始一段全新的轮回',cardX+46,y+40);
+      ctx.fillText(slotSceneMode==='save'?'可将当前进度保存于此':'新建独立档案，互不影响',cardX+46,y+40);
     }
     slotBtns.push({x:cardX,y:y,w:cardW,h:cardH,i:i});
   }
@@ -1352,10 +1402,10 @@ function renderSlots(dt){
     const b={x:VW/2-90,y:by,w:180,h:bh};drawButton(b,'保 存 到 此');slotActionBtns.push({...b,act:'primary'});
   }else if(s){
     const bw=104,gapB=12,x0=(VW-(bw*2+gapB))/2;
-    const defs=[{lab:'继 续 修 行',act:'primary'},{lab:'重 命 名',act:'rename'}];
+    const defs=[{lab:s.run?'继 续 修 行':'重 入 轮 回',act:'primary'},{lab:'重 命 名',act:'rename'}];
     defs.forEach((d,j)=>{const b={x:x0+j*(bw+gapB),y:by,w:bw,h:bh};drawButton(b,d.lab);slotActionBtns.push({...b,act:d.act})});
   }else{
-    const b={x:VW/2-90,y:by,w:180,h:bh};drawButton(b,'从 此 开 始');slotActionBtns.push({...b,act:'primary'});
+    const b={x:VW/2-90,y:by,w:180,h:bh};drawButton(b,'新 建 修 行 者');slotActionBtns.push({...b,act:'primary'});
   }
   const back={x:VW/2-45,y:288,w:90,h:22};drawButton(back,'返 回');slotBackBtn=back;
 }
@@ -1747,7 +1797,7 @@ canvas.addEventListener('mousedown',e=>{
   }
   if(scene==='slots'){
     // 魂玉强化入口与返回按钮优先于卡片选中
-    if(slotHallBtn&&hitBtn(slotHallBtn)){scene='hall';paused=false;beep(620,0.10,'triangle',0.05);return}
+    if(slotHallBtn&&hitBtn(slotHallBtn)){if(curSlot<0){slotFlash('先选择一个档案再进魂玉强化');return}scene='hall';paused=false;beep(620,0.10,'triangle',0.05);return}
     // 删除按钮优先，避免与卡片选中冲突
     for(const b of slotDelBtns){if(hitBtn(b)){slotSel=b.i;slotDelete();return}}
     for(const b of slotActionBtns){
@@ -2117,7 +2167,7 @@ function drawMiniBtn(rect,label){
 function newRun(){
   meta.runs++;
   const w=meta.week;
-  const realm=meta.realm||0,phase=meta.phase||0;
+  const realm=0,phase=0; // 境界只属于这一局：新局一律从炼气前期起
   const step=realm+phase/3;
   const realmAtk=Math.pow(1.2,step),realmHp=Math.pow(1.25,step),realmSpd=Math.pow(1.08,step),realmRate=Math.pow(1.1,step),realmRange=Math.pow(1.06,step);
   const hpMax=Math.round((100+meta.perm.hp*6)*realmHp);
@@ -4652,7 +4702,6 @@ function breakRealm(g){
   pl.mpMax=mpMaxOf(g);pl.mp=pl.mpMax;
   recalcPassives(g);
   pl.hp=Math.min(pl.hpMax,Math.round(pl.hp*hpF));
-  meta.realm=g.realm;meta.phase=g.phase;saveMeta();
   g.fx.push({type:'text',x:pl.x,y:pl.y-30,t:2,text:big?('破境！入 '+realmLabel(g)):('修为精进 · '+realmLabel(g)),color:'#ffd76a'});
   g.fx.push({type:'ring',x:pl.x,y:pl.y,r:5,max:big?40:22,color:'#ffd76a',dur:0.6,t:0.6});
   beep(big?660:560,0.3,'triangle',0.1);
@@ -5319,16 +5368,16 @@ function drawIntro(g){
 }
 
 function endRun(g,win){
+  // 这一局结束就把档案里的 run 删掉：死亡/飞升之后读档也回不到死前境界
+  if(curSlot>=0&&profiles[curSlot])profiles[curSlot].run=null;
   if(win){
     meta.shenhun+=5;meta.week++;
-    meta.realm=0;meta.phase=0; // 飞升通关同样清零境界，下一周目从炼气前期重修
     saveMeta();
     winInfo={jade:g.jadeGain,wudao:g.wudaoGain,kills:g.kills,week:meta.week,shenhun:meta.shenhun};
     scene='win';
     beep(880,0.4,'triangle',0.1);
   }else{
     meta.shenhun+=1;
-    meta.realm=0;meta.phase=0; // 死亡境界清零，转世从炼气前期重修
     saveMeta();
     deadInfo={jade:g.jadeGain,wudao:g.wudaoGain,kills:g.kills,floor:g.floor,week:g.week,shenhun:meta.shenhun};
     scene='dead';
@@ -6447,8 +6496,8 @@ function tutorialFinish(){
     return;
   }
   const sel=tutorialNewSlot;
-  meta=defaultMeta();saveMeta();
-  startRun();game.slotIdx=sel;writeSlot(sel,'');slotFlash('新的轮回开始');
+  createProfile(sel);
+  startRun();game.slotIdx=sel;writeSlot(sel,'');slotFlash('新的修行者');
   fitCanvas();beep(660,0.12,'triangle',0.06);
 }
 function updateTutorial(g,dt){
