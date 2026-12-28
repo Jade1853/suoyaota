@@ -6524,6 +6524,10 @@ function updateTutorial(g,dt){
   }else if(ph==='portal'){
     if(Math.hypot(p.x-t.portal.x,p.y-t.portal.y)<24)tutorialFinish();
   }
+  // 试炼走的是 updateTutorial 提前 return，没经过 updateRun 末尾那段特效老化，
+  // 所以瞬身残影(trail)和命中圈(ring/burst)会一直挂住；这里补上同一套衰减。
+  for(const f of g.fx)f.t-=dt;
+  g.fx=g.fx.filter(f=>f.t>0);
 }
 function drawTutorialOverlay(g){
   const t=g._tut,p=g.player;if(!t)return;
