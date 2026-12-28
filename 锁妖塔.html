@@ -2053,7 +2053,7 @@ function drawStory(){
 
   ctx.save();
   ctx.font=font(13,false);ctx.fillStyle='#f3ead6';ctx.textAlign='left';ctx.textBaseline='alphabetic';
-  const textW=Math.max(240,boxW-48-pReserve);
+  const textW=Math.max(240,boxW-48);   // 正文拉满整框：立绘只在上方、不占正文行宽，避免无谓折行
   const lines=wrapLines(beat,textW,3,13,false);
   const shown=Math.min(beat.length,Math.floor(so.t*42));
   let left=shown,lastX=boxX+24,lastY=boxY+27;
