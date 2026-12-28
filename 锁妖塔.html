@@ -6348,7 +6348,11 @@ function startRun(){
 }
 function advanceFromMenu(){
   if(scene==='menu')openSlots('start');
-  else if(scene==='hall')openSlots('start','hall');
+  else if(scene==='hall'){
+    // 轮回殿的「进入锁妖塔」是直接进塔：档案在进殿时已经选定，不该再弹一次存档界面
+    if(curSlot<0||!profiles[curSlot]){openSlots('start','hall');return;}
+    startRun();game.slotIdx=curSlot;
+  }
   else if(scene==='dead'||scene==='win'){
     const won=scene==='win';
     scene='hall';paused=false;
