@@ -134,18 +134,18 @@ const JINGJIE=[
 // 符箓绫边与图标按境界上色：金丹金、元婴紫……一眼看得出这张符值几层修为
 const REALM_COLOR=['#a8d8c0','#8fc4e8','#e8c860','#c79bff','#ff9a6a','#ffc2e8','#8ff0ff','#ff8080'];
 function realmColor(r){return REALM_COLOR[clamp(r|0,0,REALM_COLOR.length-1)]}
-// 每个大境界再分前、中、后三期：每期数值 ×1.2^(1/3)，三期修满正好抵一次大境界晋升
-const PHASE_NAME=['前期','中期','后期'];
-function realmPhase(g){return clamp(((g&&g.phase)|0),0,2)}
+// 每个大境界再分前、中、后、大圆满四期：每期数值 ×1.2^(1/4)，四期修满正好抵一次大境界晋升
+const PHASE_NAME=['前期','中期','后期','大圆满'];
+function realmPhase(g){return clamp(((g&&g.phase)|0),0,3)}
 // 有效境界（含小期，小数）：炼气前期 0、炼气中期 0.333、筑基前期 1
-function realmStep(g){return clamp((g&&g.realm)||0,0,JINGJIE.length-1)+realmPhase(g)/3}
+function realmStep(g){return clamp((g&&g.realm)||0,0,JINGJIE.length-1)+realmPhase(g)/4}
 function realmLabel(g){
   const r=clamp((g&&g.realm)||0,0,JINGJIE.length-1);
   return JINGJIE[r].name+PHASE_NAME[realmPhase(g)];
 }
-// 下一期的名字：后期再突破就是下一个大境界的前期
+// 下一期的名字：大圆满再突破才是下一个大境界的前期
 function nextRealmLabel(g){
-  if(realmPhase(g)>=2)return JINGJIE[Math.min(JINGJIE.length-1,((g&&g.realm)||0)+1)].name+'前期';
+  if(realmPhase(g)>=3)return JINGJIE[Math.min(JINGJIE.length-1,((g&&g.realm)||0)+1)].name+'前期';
   return JINGJIE[clamp((g&&g.realm)||0,0,JINGJIE.length-1)].name+PHASE_NAME[realmPhase(g)+1];
 }
 // 灵力：基础 60，随境界（含小期）等比增长，和攻击气血同一个节奏
@@ -311,12 +311,20 @@ function mishuMpCost(id){
 // 题数：同境界功法题数 × 阶位系数
 function mishuFull(m){return Math.max(1,Math.round(JINGJIE[m.r].full*MISHU_TIER[m.t].qi))}
 function mishuProg(id){return (meta&&meta.mishuProgress&&meta.mishuProgress[id])||0}
-function mishuLearned(id){return !!(meta&&meta.mishuLearned&&meta.mishuLearned[id])}
-function mishuPreOK(m){return (m.pre||[]).every(p=>mishuLearned(p))}
-// 本源秘术：必须修过同属性功法（永久修炼记录）
-function mishuAttrOK(m){if(!m.at)return true;return Object.keys((meta&&meta.gongfaLearned)||{}).some(k=>gongfaAttr(k)===m.at)}
+// 秘术「修成」只在本局有效：记在局的 mishuLearnedRun 里，新局清空；meta.mishuLearned 只留作图鉴的「曾修成」记录
+function mishuLearned(id,g){g=g===undefined?game:g;return !!(g&&g.mishuLearnedRun&&g.mishuLearnedRun[id])}
+function mishuEverLearned(id){return !!(meta&&meta.mishuLearned&&meta.mishuLearned[id])}
+// 参悟（答题攒进度）的门槛：只要本源功法、前置秘术都「参悟圆满」即可，不看境界、不要求修成
+function gfComprehended(fid){return ((meta&&meta.gongfaProgress&&meta.gongfaProgress[fid])||0)>=JINGJIE[gongfaJingjie(fid)].full}
+function mishuComprehended(id){const m=MISHU_BY_ID[id];return !!m&&mishuProg(id)>=mishuFull(m)}
+function mishuAttrComprehended(m){if(!m.at)return true;return GONGFA_ATTR.some(a=>gfComprehended(m.r+'_'+a.key))}
+function mishuPreMissing(m){return (m.pre||[]).filter(p=>MISHU_BY_ID[p]?!mishuComprehended(p):!gfComprehended(p))}
+function mishuCanComprehend(m){return mishuAttrComprehended(m)&&!mishuPreMissing(m).length}
+// 修炼的门槛：境界够 + 本局修成同系功法（本源）+ 本局修成前置秘术
+function mishuPreOK(g,m){return (m.pre||[]).every(p=>mishuLearned(p,g))}
+function mishuAttrOK(g,m){if(!m.at)return true;const lr=(g&&g.gongfaLearnedRun)||{};return Object.keys(lr).some(k=>lr[k]&&gongfaAttr(k)===m.at)}
 function mishuRealmOK(g,m){return ((g&&g.realm)||0)>=m.r}
-function mishuCanLearn(g,m){return mishuRealmOK(g,m)&&mishuPreOK(m)&&mishuAttrOK(m)}
+function mishuCanLearn(g,m){return mishuRealmOK(g,m)&&mishuPreOK(g,m)&&mishuAttrOK(g,m)}
 // 灵石：同境界功法 × 阶位系数，取整到 10
 function mishuLsCost(id){const m=MISHU_BY_ID[id];if(!m)return 0;return Math.round(JINGJIE[m.r].ls*MISHU_TIER[m.t].ls/10)*10}
 function mishuWudaoCost(id){const m=MISHU_BY_ID[id];return m?JINGJIE[m.r].cost:0}
@@ -767,14 +775,14 @@ function inField(f,e){
 
 // ===== 秘术图鉴 / 效果预览 =====
 // 参悟过 = 有过答题进度或已修成；没参悟过的条目，图鉴里名字与前置一律显示“？”
-function mishuSeen(id){return mishuLearned(id)||mishuProg(id)>0}
+function mishuSeen(id){return mishuEverLearned(id)||mishuProg(id)>0}
 function mishuShowName(id){return mishuSeen(id)?mishuName(id):'？'}
 function mishuPreText(id,withMark){
   const m=MISHU_BY_ID[id];if(!m)return '';
   if(!(m.pre||[]).length)return '无';
   return m.pre.map(p=>{
     const nm=mishuSeen(p)?mishuName(p):'？';
-    return withMark?nm+(mishuLearned(p)?'✓':'✗'):nm;
+    return withMark?nm+(mishuComprehended(p)?'✓':'✗'):nm;
   }).join(' + ');
 }
 // 效果随境界：伤害倍率与正向百分比按 K 放大；冷却、半径、持续、层数不变
@@ -1195,6 +1203,7 @@ function serializeRun(g){
     lingshi:g.lingshi,wudaoGain:g.wudaoGain,jadeGain:g.jadeGain,
     realm:g.realm,phase:g.phase||0,gongfaInv:JSON.parse(JSON.stringify(g.gongfaInv||[])),
     gongfaLearnedRun:JSON.parse(JSON.stringify(g.gongfaLearnedRun||{})),
+    mishuLearnedRun:JSON.parse(JSON.stringify(g.mishuLearnedRun||{})),
     mishuInv:JSON.parse(JSON.stringify(g.mishuInv||[])),
     mishuCd:JSON.parse(JSON.stringify(g.mishuCd||{})),
     lizhi:g.lizhi,lizhiActive:g.lizhiActive,bossIntro:g.bossIntro||null,
@@ -1210,7 +1219,7 @@ function deserializeRun(d){
     fx:[],zones:[],rooms:[],areas:[],doors:[],stairs:d.stairs||null,bossGate:d.bossGate||null,
     curRoom:null,lockedRoom:null,
     lingshi:d.lingshi||0,wudaoGain:d.wudaoGain||0,jadeGain:d.jadeGain||0,
-    realm:d.realm||0,phase:d.phase||0,gongfaInv:d.gongfaInv||[],gongfaLearnedRun:d.gongfaLearnedRun||{},
+    realm:d.realm||0,phase:d.phase||0,gongfaInv:d.gongfaInv||[],gongfaLearnedRun:d.gongfaLearnedRun||{},mishuLearnedRun:d.mishuLearnedRun||{},
     mishuInv:d.mishuInv||[],mishuCd:d.mishuCd||{},fajue:null,
     lizhi:d.lizhi===undefined?LIZHI_MAX:d.lizhi,lizhiActive:!!d.lizhiActive,
     meditate:d.meditate||null,bossIntro:d.bossIntro||null,fireBurns:[]
@@ -2217,7 +2226,7 @@ function newRun(){
     enemies:[],bullets:[],ebullets:[],pickups:[],chests:[],fx:[],zones:[],
     rooms:[],areas:[],stairs:null,bossGate:null,curRoom:null,lockedRoom:null,
     wudaoGain:0,jadeGain:0,lingshi:hallLv('atk_lingshi')*30,
-    realm:realm,phase:phase,gongfaInv:[],gongfaLearnedRun:{},mishuInv:[],mishuCd:{},fajue:null,
+    realm:realm,phase:phase,gongfaInv:[],gongfaLearnedRun:{},mishuLearnedRun:{},mishuInv:[],mishuCd:{},fajue:null,
     decoSeed:(Math.random()*997)|0,   // 每局换一次：房间布局是固定的，装饰得靠它才不千篇一律
     lizhi:LIZHI_MAX,lizhiActive:false,meditate:null,
     fireBurns:[],calmT:0,mpFails:0
@@ -2229,8 +2238,7 @@ function newRun(){
   // 先记下未加成的底子，被动秘术只往倍率表里累加，由 recalcPassives 统一落到属性上，
   // 这样灵力枯竭时能把被动整体摘下来，灵力回上来再原样装回去
   initMkBaseline(g.player);
-  // 秘术永久保留：开局按永久修炼记录自动装配全部被动
-  applyAllMishuPassives(g);
+  // 秘术只在本局有效：新局不带入，也不自动装配被动
   applyImprints(g); // 轮回殿烙印：炼气期的功法开局就自动修成
   recalcPassives(g);
   g.player.hp=g.player.hpMax;
@@ -3344,7 +3352,7 @@ function recalcPassives(g){
     p.wwsCap=0;
   }
 }
-// 被动秘术：修成即生效，新局开局按永久记录重放一遍
+// 被动秘术：修成即生效（仅本局；存档里的数值已含被动，读档不必重放）
 function applyMishuPassive(g,id){
   const p=g&&g.player;if(!p)return false;
   const K=mishuK(g);
@@ -3388,12 +3396,6 @@ function applyMishuPassive(g,id){
   else if(id==='houtuzhiqu')p.hp=p.hpMax;
   return true;
 }
-function applyAllMishuPassives(g){
-  for(const id in (meta&&meta.mishuLearned)){
-    const m=MISHU_BY_ID[id];
-    if(m&&m.ty==='p'&&mishuImpl(m))applyMishuPassive(g,id);
-  }
-}
 // 准星位置与朝向（世界坐标）
 function cursorPos(g){return {x:mouse.x+g.camX,y:mouse.y+g.camY}}
 function aimA(g){const p=g.player;const t=cursorPos(g);return Math.atan2(t.y-p.y,t.x-p.x)}
@@ -3410,7 +3412,7 @@ function stepEnemyRecoil(g,e,dt){
   }
 }
 
-// 施放：冷却、永久修成判定、效果分发
+// 施放：冷却、本局修成判定、效果分发
 function castMishu(g,id){
   if(!g||!g.player)return false;
   const p=g.player,m=MISHU_BY_ID[id];
@@ -4298,7 +4300,7 @@ function killEnemy(g,e){
 // 只排除已修成的与未实装的；天阶仍受层数限制（6 层起才可能见到）
 function rollMishuId(g){
   if(!g)return null;
-  const pool=MISHU.filter(m=>mishuImpl(m)&&!mishuLearned(m.id)&&(m.t!=='tian'||g.floor>=6));
+  const pool=MISHU.filter(m=>mishuImpl(m)&&!mishuLearned(m.id,g)&&(m.t!=='tian'||g.floor>=6));
   if(!pool.length)return null;
   let tier=null;
   for(const t of ['tian','di','xuan','huang']){
@@ -4480,8 +4482,8 @@ function applyPickup(g,pk){
     if(g.mishuInv.indexOf(pk.mid)>=0)return false;
     g.mishuInv.push(pk.mid);
     const mm=MISHU_BY_ID[pk.mid];
-    const ready=mm?mishuCanLearn(g,mm):true;
-    g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.4,text:'拾得《'+mishuName(pk.mid)+'》'+(ready?'':'· 条件未足，先存着'),color:mishuTier(pk.mid).color});
+    const ready=mm?mishuCanComprehend(mm):true;
+    g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.4,text:'拾得《'+mishuName(pk.mid)+'》'+(ready?'':'· 前置未参悟，先存着'),color:mishuTier(pk.mid).color});
     sndPick();
     triggerStory('firstMishu');requestGuide('mishu_cast');
     return true;
@@ -4694,12 +4696,12 @@ function trainGongfa(g,gfid,free){
   return true;
 }
 
-// 修炼秘术：与功法同档消耗灵石，修成后永久生效、跨局带入
+// 修炼秘术：与功法同档消耗灵石，修成后仅本局生效；meta.mishuLearned 只记图鉴的「曾修成」
 function trainMishu(g,id){
   const m=MISHU_BY_ID[id];
   if(!m)return false;
-  if(mishuLearned(id)){
-    g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1,text:'此秘术已修成，跨局常驻',color:'#c8c0a8'});
+  if(mishuLearned(id,g)){
+    g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1,text:'此秘术本局已修成',color:'#c8c0a8'});
     return false;
   }
   const cost=mishuLsCost(id);
@@ -4709,7 +4711,7 @@ function trainMishu(g,id){
     return false;
   }
   g.lingshi-=cost;
-  meta.mishuLearned[id]=true;saveMeta();
+  g.mishuLearnedRun[id]=true;meta.mishuLearned[id]=true;saveMeta();
   if(m.ty==='p')applyMishuPassive(g,id);
   g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.6,text:'修成《'+m.n+'》',color:mishuTier(id).color});
   g.fx.push({type:'ring',x:g.player.x,y:g.player.y-8,r:4,max:28,color:mishuTier(id).color,t:0.5});
@@ -4741,23 +4743,36 @@ function applyGongfaEffect(g,gfid){
   if(ak==='tu')pl.hp=Math.min(pl.hpMax,Math.round(pl.hp*1.10));
 }
 
-// 是否已具备突破资格：当前境界功法已修炼成功（修炼是境界的唯一门槛）
+// 突破一次要花的灵石：同一大境界里越往后越贵，大圆满→下一境界那一次最贵
+const BREAK_COST_K=[0.5,0.8,1.2,2.0];
+function breakCost(g){const r=clamp((g&&g.realm)||0,0,JINGJIE.length-1);return Math.round(JINGJIE[r].ls*BREAK_COST_K[realmPhase(g)]/10)*10}
+// 大圆满时可提前修下一境界的功法（它是进阶的门票）
+function maxGfJingjie(g){return ((g&&g.realm)||0)+(realmPhase(g)>=3?1:0)}
+// 是否已具备突破资格：前三期看「本境界功法已修炼成功」，大圆满那一跃看「下一境界功法已修炼成功」（修炼是境界的唯一门槛）
 function hasBreakQual(g){
   if(!g)return false;
-  if(g.realm>=JINGJIE.length-1&&realmPhase(g)>=2)return false;
-  return Object.keys(g.gongfaLearnedRun||{}).some(fid=>g.gongfaLearnedRun[fid]&&gongfaJingjie(fid)===g.realm);
+  const ph=realmPhase(g),r=(g.realm||0);
+  if(ph>=3&&r>=JINGJIE.length-1)return false;
+  const need=ph>=3?r+1:r;
+  return Object.keys(g.gongfaLearnedRun||{}).some(fid=>g.gongfaLearnedRun[fid]&&gongfaJingjie(fid)===need);
 }
-// 突破一期：前→中→后每期只涨一点点，三期合起来正好抵一次大境界晋升；
-// 后期再突破才换大境界，涨幅按一次完整晋升算
+// 突破一期：前→中→后→大圆满每期只涨一点点，四期合起来正好抵一次大境界晋升；
+// 大圆满再突破才换大境界，涨幅按一次完整晋升算；每次突破都要花灵石
 function breakRealm(g){
   const pl=g.player;
   if(!hasBreakQual(g))return false;
-  const big=realmPhase(g)>=2;
+  const cost=breakCost(g);
+  if((g.lingshi||0)<cost){
+    g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.3,text:'突破需 '+cost+' 灵石，还差 '+(cost-(g.lingshi||0)),color:'#ff8888'});
+    beep(160,0.12,'square',0.05);return false;
+  }
+  g.lingshi-=cost;
+  const big=realmPhase(g)>=3;
   if(big){g.realm=Math.min(JINGJIE.length-1,g.realm+1);g.phase=0}
   else g.phase=realmPhase(g)+1;
-  // 每一期都只走三分之一步，跨境那次也一样：三期合计正好 1.2，
+  // 每一期都只走四分之一步，跨境那次也一样：四期合计正好 1.2，
   // 与原「一个大境界 ×1.2」的总量对上，只是拆细了
-  const f=(v)=>Math.pow(v,1/3);
+  const f=(v)=>Math.pow(v,1/4);
   const hpF=f(1.25),atkF=f(1.2),spdF=f(1.08),rateF=f(1.1),rangeF=f(1.06);
   // 底子跟着涨，倍率表不动：这样灵力枯竭时摘掉被动，拿到的仍是正确的底
   const b=pl.mkBase;
@@ -4780,7 +4795,7 @@ function applyImprints(g){
   const locked=runGongfaAttr(g);
   for(const fid in imp){
     if(!imp[fid]||g.gongfaLearnedRun[fid])continue;
-    if(gongfaJingjie(fid)>(g.realm||0))continue;
+    if(gongfaJingjie(fid)>maxGfJingjie(g))continue;
     const ak=gongfaAttr(fid);if(locked&&locked!==ak)continue;
     if(trainGongfa(g,fid,true))n++;
   }
@@ -4954,7 +4969,7 @@ function gfNodeStatus(g,fid){
   const locked=runGongfaAttr(g);
   if(learned)return{s:'已修',c:'#7fe0b0',train:false,prog,full:J.full};
   if(prog>=J.full){
-    if(ji>(g.realm||0))return{s:'需'+J.name,c:'#c07070',train:false,why:'境界不足，需 '+J.name+' 期',prog,full:J.full};
+    if(ji>maxGfJingjie(g))return{s:'需'+J.name,c:'#c07070',train:false,why:'境界不足，需 '+J.name+' 期',prog,full:J.full};
     if(locked&&locked!==ak)return{s:'异系',c:'#c07070',train:false,why:'本局已定'+(GONGFA_ATTR.find(a=>a.key===locked)||{name:'？'}).name+'道，不可兼修',prog,full:J.full};
     return{s:'可修炼',c:'#ffd76a',train:true,prog,full:J.full};
   }
@@ -4966,12 +4981,16 @@ function gfNodeStatus(g,fid){
 function mishuNodeStatus(g,id){
   const m=MISHU_BY_ID[id];if(!m)return{s:'？',c:'#888888',train:false,prog:0,full:1};
   const full=mishuFull(m),prog=mishuProg(id);
-  if(mishuLearned(id))return{s:'已修',c:'#7fe0b0',train:false,prog,full};
-  if(prog<full)return{s:prog>0?'参悟中':'未参悟',c:prog>0?'#8fb4ff':'#6a6478',train:false,why:'先在 T 参悟面板答满 '+full+' 题，圆满后此处可直接修炼',prog,full};
+  if(mishuLearned(id,g))return{s:'已修',c:'#7fe0b0',train:false,prog,full};
+  if(prog<full){
+    const miss=mishuPreMissing(m).map(p=>MISHU_BY_ID[p]?mishuName(p):gongfaName(p));
+    const why=(m.at&&!mishuAttrComprehended(m))?'需先参悟'+mishuAttrName(id)+'功法':(miss.length?'需先参悟前置：'+miss.join('、'):'先在 T 参悟面板答满 '+full+' 题，圆满后此处可直接修炼');
+    return{s:prog>0?'参悟中':'未参悟',c:prog>0?'#8fb4ff':'#6a6478',train:false,why,prog,full};
+  }
   if(g.hallMode)return{s:'圆满',c:'#9ad0a0',train:false,why:'秘术只能在塔内用灵石修炼，殿里只看',prog,full};
   if(!mishuRealmOK(g,m))return{s:'需'+JINGJIE[m.r].name,c:'#c07070',train:false,why:'境界不足，需 '+JINGJIE[m.r].name+' 期',prog,full};
-  if(!mishuAttrOK(m))return{s:'需'+mishuAttrName(id).replace('系','')+'功法',c:'#c07070',train:false,why:'需先修成'+mishuAttrName(id)+'功法',prog,full};
-  if(!mishuPreOK(m))return{s:'缺前置',c:'#c07070',train:false,why:'前置未修：'+(m.pre||[]).filter(p=>!mishuLearned(p)).map(p=>mishuName(p)).join('、'),prog,full};
+  if(!mishuAttrOK(g,m))return{s:'需'+mishuAttrName(id).replace('系','')+'功法',c:'#c07070',train:false,why:'需本局先修成'+mishuAttrName(id)+'功法',prog,full};
+  if(!mishuPreOK(g,m))return{s:'缺前置',c:'#c07070',train:false,why:'前置未修：'+(m.pre||[]).filter(p=>!mishuLearned(p,g)).map(p=>mishuName(p)).join('、'),prog,full};
   return{s:'可修炼',c:'#ffd76a',train:true,prog,full};
 }
 function gfNodeStatusAny(g,n){return n.kind==='gf'?gfNodeStatus(g,n.id):mishuNodeStatus(g,n.id)}
@@ -5171,11 +5190,11 @@ function drawGfTree(g){
     if(n){
       const st=gfNodeStatusAny(g,n);
       const name=n.kind==='gf'?'《'+gongfaName(n.id)+'》':'《'+n.m.n+'》·'+mishuTier(n.id).name+'阶';
-      const sub=n.kind==='gf'?attrOf(gongfaAttr(n.id)).desc+'（本局生效，不占背包）':mishuTypeName(n.id)+' · '+mishuAttrName(n.id)+' · '+n.m.d+'（永久，跨局带入）';
+      const sub=n.kind==='gf'?attrOf(gongfaAttr(n.id)).desc+'（本局生效，不占背包）':mishuTypeName(n.id)+' · '+mishuAttrName(n.id)+' · '+n.m.d+'（仅本局有效）';
       const cost=hall?hallImprintCost(n.id):(n.kind==='gf'?trainCost(n.id):mishuLsCost(n.id)),enough=(hall?meta.jade:(g.lingshi||0))>=cost;
       let y=cardTop+14;
       ctx.font=font(8.5,true);ctx.fillStyle='#e8e0c8';ctx.fillText(name,C.x,y);y+=10;
-      ctx.font=font(7.5,true);ctx.fillStyle=st.s==='已修'?'#7fe0b0':st.train?(enough?'#ffd76a':'#c07070'):'#8a7d5e';ctx.fillText(hall?(st.s==='已烙印'?'已烙印 · 到 '+JINGJIE[gongfaJingjie(n.id)].name+' 期自动修成':st.train?(enough?'双击 / E 烙印 · '+cost+' 魂玉':'魂玉不足，需 '+cost):(n.kind==='ms'?(st.s+' · 只能在塔内修'):('不可烙印 · '+st.s))):(st.s==='已修'?'已修成'+(n.kind==='gf'?' · 本局生效':' · 永久生效'):st.train?(enough?'双击 / E 修炼 · '+cost+' 灵石':'灵石不足，需 '+cost):'不可修炼 · '+st.s),C.x,y);y+=9;
+      ctx.font=font(7.5,true);ctx.fillStyle=st.s==='已修'?'#7fe0b0':st.train?(enough?'#ffd76a':'#c07070'):'#8a7d5e';ctx.fillText(hall?(st.s==='已烙印'?'已烙印 · 到 '+JINGJIE[gongfaJingjie(n.id)].name+' 期自动修成':st.train?(enough?'双击 / E 烙印 · '+cost+' 魂玉':'魂玉不足，需 '+cost):(n.kind==='ms'?(st.s+' · 只能在塔内修'):('不可烙印 · '+st.s))):(st.s==='已修'?'已修成'+' · 本局生效':st.train?(enough?'双击 / E 修炼 · '+cost+' 灵石':'灵石不足，需 '+cost):'不可修炼 · '+st.s),C.x,y);y+=9;
       ctx.font=font(7);ctx.fillStyle='#c8c0a8';
       gfWrap(sub,C.w).slice(0,2).forEach(ln=>{ctx.fillText(ln,C.x,y);y+=8.5});
       ctx.fillText('参悟 '+st.prog+'/'+st.full,C.x,y);y+=8.5;
@@ -5219,23 +5238,27 @@ function updateMeditate(g,dt){
         const mm=MISHU_BY_ID[id];
         const full=mishuFull(mm),prog=mishuProg(id);
         if(prog>=full){
-          if(mishuLearned(id)){
-            g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.2,text:'此秘术已修成，跨局常驻',color:'#c8c0a8'});
+          if(mishuLearned(id,g)){
+            g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.2,text:'此秘术本局已修成',color:'#c8c0a8'});
             beep(160,0.1,'square',0.05);
           }else if(!mishuRealmOK(g,mm)){
             g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.3,text:'境界不足，需 '+JINGJIE[mm.r].name+' 期',color:'#ff8888'});
             beep(160,0.1,'square',0.05);
-          }else if(!mishuAttrOK(mm)){
+          }else if(!mishuAttrOK(g,mm)){
             const an=mm.at?GONGFA_ATTR.find(a=>a.key===mm.at).name:'';
-            g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.3,text:'需先修成'+an+'系功法',color:'#ff8888'});
+            g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.3,text:'需本局先修成'+an+'系功法',color:'#ff8888'});
             beep(160,0.1,'square',0.05);
-          }else if(!mishuPreOK(mm)){
-            const miss=(mm.pre||[]).filter(p=>!mishuLearned(p)).map(p=>mishuName(p)).join('、');
+          }else if(!mishuPreOK(g,mm)){
+            const miss=(mm.pre||[]).filter(p=>!mishuLearned(p,g)).map(p=>mishuName(p)).join('、');
             g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.5,text:'前置未修：'+miss,color:'#ff8888'});
             beep(160,0.1,'square',0.05);
           }else{
             trainMishu(g,id);
           }
+        }else if(!mishuCanComprehend(mm)){
+          const miss=mishuPreMissing(mm).map(p=>MISHU_BY_ID[p]?mishuName(p):gongfaName(p));
+          m.hint=(mm.at&&!mishuAttrComprehended(mm)?('需先参悟'+mishuAttrName(id)+'功法'):('需先参悟前置：'+miss.join('、')));m.hintT=2.4;
+          beep(160,0.1,'square',0.05);
         }else if(!inStoneRoom(g)){
           m.hint='参悟秘术需回清静石室，此处只能修炼已圆满的';m.hintT=2.2;
           beep(160,0.1,'square',0.05);
@@ -5494,7 +5517,7 @@ function drawMeditate(g){
     }else{
       const mm=MISHU_BY_ID[id]||{n:id,t:'huang',ty:'a',r:0};
       const tc=mishuTier(id).color;
-      const full=mishuFull(mm),prog=mishuProg(id),learned=mishuLearned(id);
+      const full=mishuFull(mm),prog=mishuProg(id),learned=mishuLearned(id,g);
       if(sel){ctx.strokeStyle=tc;ctx.lineWidth=1.5;roundRect(px+20.5,y+0.5,pw-41,25,5);ctx.stroke();ctx.lineWidth=1}
       // 阶位徽记
       ctx.fillStyle=tc;roundRect(px+26,y+6,14,14,3);ctx.fill();
@@ -5534,7 +5557,7 @@ function drawMeditate(g){
       ctx.fillStyle='rgba(40,36,50,0.8)';ctx.fillRect(bx,by,bw,8);
       ctx.fillStyle=mishuTier(id).color;ctx.fillRect(bx,by,bw*Math.min(1,prog/full),8);
       ctx.font=font(8);ctx.fillStyle='#c8c0a8';ctx.textAlign='left';
-      const preTxt=(mm.pre||[]).length?(mm.pre||[]).map(p=>mishuName(p)+(mishuLearned(p)?'✓':'✗')).join(' + '):'无';
+      const preTxt=(mm.pre||[]).length?(mm.pre||[]).map(p=>mishuName(p)+(mishuLearned(p,g)?'✓':'✗')).join(' + '):'无';
       ctx.fillText(mishuTier(id).name+'阶 · 门槛 '+JINGJIE[mm.r].name+'期 · 前置 '+preTxt,bx,by-6);
       ctx.textAlign='right';
       ctx.fillText('灵石 '+mishuLsCost(id)+' · 共 '+full+' 题 · 每题悟道 '+mishuWudaoCost(id),bx+bw,by-6);
@@ -5545,13 +5568,13 @@ function drawMeditate(g){
   if(m.hintT>0)drawTextCenter(m.hint,py+ph-66,'#ff9a8a',9,true);
   // 手动突破按钮：按 B 或点击（只认功法，秘术不给突破资格）
   if(hasBreakQual(g)){
-    const bx2=VW/2-90,by2=py+ph-24;
-    ctx.fillStyle='rgba(90,60,20,0.92)';roundRect(bx2,by2,180,22,5);ctx.fill();
-    ctx.strokeStyle='#ffd76a';ctx.lineWidth=1;roundRect(bx2+0.5,by2+0.5,179,21,5);ctx.stroke();
+    const bx2=VW/2-112,by2=py+ph-24;
+    ctx.fillStyle='rgba(90,60,20,0.92)';roundRect(bx2,by2,224,22,5);ctx.fill();
+    ctx.strokeStyle='#ffd76a';ctx.lineWidth=1;roundRect(bx2+0.5,by2+0.5,223,21,5);ctx.stroke();
     ctx.font=font(9,true);ctx.fillStyle='#ffe9a8';ctx.textAlign='center';
-    ctx.fillText('按 B 突破 → '+nextRealmLabel(g),VW/2,by2+15);
+    ctx.fillText('按 B 突破 → '+nextRealmLabel(g)+'（'+breakCost(g)+' 灵石）',VW/2,by2+15);
     ctx.textAlign='left';
-    meditBreakBtn={x:bx2,y:by2,w:180,h:22};
+    meditBreakBtn={x:bx2,y:by2,w:224,h:22};
   }
   // 答题界面：题干自动换行，选项两列两行，支持鼠标点选
   if(m.stage==='quiz'&&m.q){
@@ -5673,7 +5696,7 @@ function drawMbook(g){
   for(let r=0;r<MBOOK_ROWS;r++){
     const i=b.top+r;if(i>=list.length)break;
     const m=list[i];const y=listY+r*rowH;const sel=i===b.sel;
-    const seen=mishuSeen(m.id),learned=mishuLearned(m.id);
+    const seen=mishuSeen(m.id),learned=mishuEverLearned(m.id);
     ctx.fillStyle=sel?'rgba(90,72,50,0.65)':'rgba(28,25,38,0.55)';
     roundRect(listX,y,listW,rowH-3,4);ctx.fill();
     if(sel){ctx.strokeStyle=MISHU_TIER[m.t].color;ctx.lineWidth=1.5;roundRect(listX+0.5,y+0.5,listW-1,rowH-4,4);ctx.stroke();ctx.lineWidth=1}
@@ -5708,7 +5731,7 @@ function drawMbook(g){
   ctx.fillStyle='rgba(26,22,36,0.6)';roundRect(dx,dy,dw,ph-64,6);ctx.fill();
   const cur=list[Math.min(b.sel,list.length-1)];
   if(cur){
-    const seen=mishuSeen(cur.id),learned=mishuLearned(cur.id);
+    const seen=mishuSeen(cur.id),learned=mishuEverLearned(cur.id);
     const tc=MISHU_TIER[cur.t].color;
     ctx.font=font(12,true);ctx.fillStyle=learned?'#7fe0b0':(seen?tc:'#8a8496');ctx.textAlign='left';
     ctx.fillText(seen?'《'+cur.n+'》':'？',dx+10,dy+18);
@@ -5721,7 +5744,7 @@ function drawMbook(g){
     if(!cur.imp){
       ctx.fillText('灵石 '+mishuLsCost(cur.id)+' · 共 '+mishuFull(cur)+' 题 · 每题悟道 '+mishuWudaoCost(cur.id),dx+10,dy+57);
     }else if(learned){
-      ctx.fillStyle='#7fe0b0';ctx.fillText('已修成 · 永久生效、跨局常驻',dx+10,dy+57);
+      ctx.fillStyle='#7fe0b0';ctx.fillText('曾修成 · 仅当局有效，新局需重修',dx+10,dy+57);
     }else{
       ctx.fillText('灵石 '+mishuLsCost(cur.id)+' · 共 '+mishuFull(cur)+' 题 · 每题悟道 '+mishuWudaoCost(cur.id),dx+10,dy+57);
     }
@@ -5980,8 +6003,11 @@ function updateRun(g,dt){
   }
   if(p.dashT>0){
     p.dashT-=dt;
+    const px0=p.x,py0=p.y;
     movePlayerClamped(g,p.x+p.dashDx*380*dt,p.y+p.dashDy*380*dt);
-    g.fx.push({type:'trail',x:p.x,y:p.y,t:0.25});
+    // 尾迹：每帧留一张主角青蓝残影（当前立绘抠成剪影），再拉一道从上一帧位置过来的流光
+    g.fx.push({type:'after',img:robeImg(g,'hero'+p.dir[0].toUpperCase()+p.dir.slice(1))||IMG.hero,x:p.x,fy:p.y+p.r+1,t:0.34,t0:0.34});
+    g.fx.push({type:'streak',x0:px0,y0:py0,x1:p.x,y1:p.y,t:0.22,t0:0.22});
     p.moving=true;p.animT=(p.animT||0)+dt;
     // 涟漪：瞬身落点激起冲击波
     if(pBuf(p,'lianyi')>0&&p.dashT<=0){
@@ -6838,7 +6864,7 @@ function hallBestAttr(){
 }
 // 烙印页：借用局内修炼树的全部画法与操作，给它一个「伪局」——境界拉满只为显示，不读任何局内状态
 function hallTreeOpen(){
-  if(!hallG)hallG={hallMode:true,gfTree:null,fx:[],realm:JINGJIE.length-1,phase:0,lingshi:0,gongfaLearnedRun:{},gongfaInv:[],mishuInv:[],mishuCd:{},meditate:null};
+  if(!hallG)hallG={hallMode:true,gfTree:null,fx:[],realm:JINGJIE.length-1,phase:0,lingshi:0,gongfaLearnedRun:{},mishuLearnedRun:{},gongfaInv:[],mishuInv:[],mishuCd:{},meditate:null};
   hallG.lingshi=meta.jade;
   openGfTree(hallG);
 }
@@ -6932,7 +6958,7 @@ function makeTutorialGame(){
   let g;
   try{g=newRun();}finally{meta=keep;}
   g.week=1;g.floor=1;g.kills=0;g.time=0;g.realm=0;g.phase=0;
-  g.lingshi=0;g.wudaoGain=0;g.jadeGain=0;g.gongfaInv=[];g.gongfaLearnedRun={};g.mishuInv=[];g.mishuCd={};
+  g.lingshi=0;g.wudaoGain=0;g.jadeGain=0;g.gongfaInv=[];g.gongfaLearnedRun={};g.mishuLearnedRun={};g.mishuInv=[];g.mishuCd={};
   g.meditate=null;g.fajue=null;g.intro=null;g.mbook=null;g.showHelp=false;g.bossIntro=null;g.lockedRoom=null;g.stairs=null;g.bossGate=null;
   g.enemies=[];g.bullets=[];g.ebullets=[];g.pickups=[];g.chests=[];g.fx=[];g.zones=[];g.fields=[];g.scorches=[];g.trauma=0;g.hitStop=0;g.hitStopAtReal=-9;g.realTime=0;g.boomQueue=[];
   const room={cells:[{x:1,y:1}],gx:1,gy:1,x:CELL_W+WALL,y:CELL_H+WALL,w:CELL_W-2*WALL,h:CELL_H-2*WALL,visited:true,cleared:true,locked:false,bossRoom:false,cx:CELL_W+CELL_W/2,cy:CELL_H+CELL_H/2,theme:0,obstacles:[],roomType:null};
@@ -8988,6 +9014,18 @@ function renderRun(g){
     }else if(f.type==='trail'){
       ctx.fillStyle='rgba(136,221,255,'+(f.t/0.25*0.5)+')';
       ctx.fillRect(f.x-4,f.y-4,8,8);
+    }else if(f.type==='streak'){
+      const a=Math.max(0,f.t/f.t0);ctx.save();ctx.globalCompositeOperation='lighter';ctx.lineCap='round';
+      ctx.strokeStyle='rgba(110,200,255,'+(a*0.55).toFixed(3)+')';ctx.lineWidth=7*a+1;
+      ctx.beginPath();ctx.moveTo(f.x0,f.y0);ctx.lineTo(f.x1,f.y1);ctx.stroke();
+      ctx.strokeStyle='rgba(240,252,255,'+(a*0.5).toFixed(3)+')';ctx.lineWidth=2.5*a+0.5;ctx.stroke();
+      ctx.restore();
+    }else if(f.type==='after'){
+      const img=f.img;
+      if(img&&img.width){
+        const sil=afterSilhouette(img),sc=0.5,w=Math.round(img.width*sc),h=Math.round(img.height*sc);
+        ctx.save();ctx.globalAlpha=0.42*(f.t/f.t0);ctx.drawImage(sil,f.x-w/2,f.fy-h,w,h);ctx.restore();
+      }
     }else if(f.type==='flash'){
       ctx.fillStyle='rgba(255,255,220,0.8)';
       ctx.beginPath();ctx.arc(f.x,f.y,5,0,Math.PI*2);ctx.fill();
@@ -9329,6 +9367,15 @@ function drawTextWorld(text,x,y,color,size){
   ctx.textAlign='left';
 }
 
+// 瞬身残影用的青蓝剪影：同一张立绘只抠一次，缓存复用
+const _silCache=new Map();
+function afterSilhouette(img){
+  let c=_silCache.get(img);if(c)return c;
+  c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+  const x=c.getContext('2d');x.drawImage(img,0,0);
+  x.globalCompositeOperation='source-in';x.fillStyle='#8fdcff';x.fillRect(0,0,c.width,c.height);
+  _silCache.set(img,c);return c;
+}
 function drawPlayer(p,g){
   if(p.inv>0&&Math.floor(performance.now()/80)%2===0)return;
   const cast=Math.max(0,Math.min(1,(p.castT||0)/0.2));
