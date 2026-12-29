@@ -4741,7 +4741,7 @@ function answerQuestion(g,i){
 // 每棵树 = 该系功法主干（炼气在下、渡劫在上）+ 该系秘术与通用秘术侧枝；连线即前置；节点状态判定与 Phase 2 相同
 // 世界坐标：树根在 (0,0)，向上为负 y；镜头 cam={cx,cy,zoom}，屏幕位置 = 视口中心 + (世界 − 镜头) × 缩放
 const GF_TREE_ATTR=['jin','mu','shui','huo','tu','xie'];
-const GF_TREE={W:58,H:16,MW:32,MH:12,SLOT:36,ROWH:26,HALF:112,HEIGHT:206,BX:{x:44,y0:66,dy:40,R:12},TV:{x:70,y:40,w:306,h:258},CARD:{x:382,y:50,w:156},ZMAX:2.4,ZFOCUS:1.8,WC:{x:0,y:-96},HW:142,HH:116};
+const GF_TREE={W:58,H:16,MW:32,MH:12,SLOT:36,ROWH:26,HALF:112,HEIGHT:206,BX:{x:44,y0:66,dy:40,R:12},TV:{x:70,y:40,w:306,h:258},CARD:{x:382,y:50,w:156},ZMAX:2.4,ZFOCUS:1.8,ZBRANCH:1.4,WC:{x:0,y:-96},HW:142,HH:116};
 // 星空背景的固定随机点（确定性，不每帧变）
 const GF_STARS=Array.from({length:70},(_,i)=>({x:(i*0.618034)%1,y:(i*0.414214)%1,r:i%9===0?2:1,p:i*1.7,c:i%5===0?'#ffe9a8':'#ffffff'}));
 const _gfTreeCache={};
@@ -4769,6 +4769,7 @@ function gfTreeBuild(attr){
       const bx=side==='L'?-(T.W/2+6+slot*T.SLOT+T.MW):T.W/2+6+slot*T.SLOT;
       const n={id:m.id,kind:'ms',m,r,side,slot,x:bx,y:wy-T.MH/2,w:T.MW,h:T.MH,cx:bx+T.MW/2,cy:wy};
       nodes.push(n);byId[m.id]=n;
+      edges.push({type:'branch',a:r+'_'+attr,b:m.id});
       for(const p of (m.pre||[]))if(byId[p])edges.push({type:'pre',a:p,b:m.id});
     }
   }
@@ -4776,6 +4777,16 @@ function gfTreeBuild(attr){
 }
 // 节点的星点：功法在框中心，秘术在靠主干的那一端，名字往外写
 function gfStar(n){if(n.kind==='gf')return{x:n.cx,y:n.cy,r:7};return{x:n.side==='L'?n.x+n.w:n.x,y:n.cy,r:4.5}}
+// 哪些秘术在整树视图里也一直亮着：已修 / 可修炼 / 参悟中；其余要点开那一层主干才长出来
+function gfMishuShown(g,n){if(n.kind!=='ms')return true;const st=mishuNodeStatus(g,n.id);return st.s==='已修'||st.train||st.s==='参悟中'}
+// 侧枝展开度（0–1）：同层第 2 个槽比第 1 个晚一点长
+function gfOa(oa,n){return clamp((oa-(n.kind==='ms'?n.slot*0.25:0))/0.75,0,1)}
+function gfEase(x){return 1-Math.pow(1-x,3)}
+// 节点此刻的世界坐标：正在展开的秘术从主干星那里往外长
+function gfNodePos(n,oa,shown){const s=gfStar(n);if(shown)return s;const k=gfEase(gfOa(oa,n));return{x:s.x*k,y:-n.r*GF_TREE.ROWH+(s.y+n.r*GF_TREE.ROWH)*k,r:s.r}}
+function gfNodeVisible(g,t,n){return n.kind==='gf'||gfMishuShown(g,n)||gfOa(t.oa[n.r]||0,n)>0.02}
+// 收起侧枝：选中若落在刚藏起来的秘术上，改选它所在那层的主干
+function gfTreeCollapse(g){const t=g.gfTree;t.open=-1;const n=t.sel?gfTreeBuild(t.attr).byId[t.sel]:null;if(n&&n.kind==='ms'&&!gfMishuShown(g,n))t.sel=n.r+'_'+t.attr}
 function hexA(hex,a){const n=parseInt(hex.slice(1),16);return'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+a+')'}
 function gfTreeFitZoom(){const T=GF_TREE;return Math.min(1,(T.TV.h-14)/(T.HH*2),(T.TV.w-14)/(T.HW*2))}
 function gfW2S(t,wx,wy){const TV=GF_TREE.TV;return{x:TV.x+TV.w/2+(wx-t.cam.cx)*t.cam.zoom,y:TV.y+TV.h/2+(wy-t.cam.cy)*t.cam.zoom}}
@@ -4786,7 +4797,8 @@ function gfClampCam(cx,cy,z){
 }
 function gfTreeCamTo(t,cx,cy,z,dur){const c=t.cam;t.tw={t:0,dur:dur||0.45,fx:c.cx,fy:c.cy,fz:c.zoom,tx:cx,ty:cy,tz:z}}
 function gfTreeFit(t,dur){const z=gfTreeFitZoom(),c=gfClampCam(GF_TREE.WC.x,GF_TREE.WC.y,z);if(dur)gfTreeCamTo(t,c.x,c.y,z,dur);else{t.cam={cx:c.x,cy:c.y,zoom:z};t.tw=null}}
-function gfTreeFocus(t,n,dur){const s=gfStar(n),z=Math.max(gfTreeFitZoom(),GF_TREE.ZFOCUS),c=gfClampCam(s.x,s.y,z);gfTreeCamTo(t,c.x,c.y,z,dur||0.45)}
+function gfBranchZoom(t,r){const L=gfTreeBuild(t.attr);let mx=0;for(const n of L.nodes)if(n.kind==='ms'&&n.r===r)mx=Math.max(mx,Math.abs(gfStar(n).x));return Math.max(gfTreeFitZoom(),Math.min(GF_TREE.ZBRANCH,(GF_TREE.TV.w/2-4-34)/Math.max(1,mx+6)))}
+function gfTreeFocus(t,n,dur){const s=gfStar(n),z=Math.max(gfTreeFitZoom(),n.kind==='gf'?gfBranchZoom(t,n.r):GF_TREE.ZFOCUS),c=gfClampCam(s.x,s.y,z);gfTreeCamTo(t,c.x,c.y,z,dur||0.45)}
 // 以屏幕点 (mx,my) 为中心缩放；最小 = 整树刚好放进视口
 function gfTreeZoom(t,mx,my,f){
   const z=clamp(t.cam.zoom*f,gfTreeFitZoom(),GF_TREE.ZMAX),w=gfS2W(t,mx,my),TV=GF_TREE.TV;
@@ -4802,7 +4814,8 @@ function gfTreeHit(g,mx,my){
   if(mx<TV.x||mx>TV.x+TV.w||my<TV.y||my>TV.y+TV.h)return null;
   const L=gfTreeBuild(t.attr);
   for(const n of L.nodes){
-    const s=gfStar(n),p=gfW2S(t,s.x,s.y),rr=(s.r+5)*z;
+    if(!gfNodeVisible(g,t,n))continue;
+    const s=gfNodePos(n,t.oa[n.r]||0,gfMishuShown(g,n)),p=gfW2S(t,s.x,s.y),rr=(s.r+5)*z;
     if((mx-p.x)*(mx-p.x)+(my-p.y)*(my-p.y)<=rr*rr)return n;
     if(n.kind==='gf'){if(Math.abs(mx-p.x)<=24*z&&my>=p.y&&my<=p.y+20*z)return n}
     else{const a=gfW2S(t,n.x,n.y),b=gfW2S(t,n.x+n.w,n.y+n.h);if(mx>=Math.min(a.x,b.x)-2&&mx<=Math.max(a.x,b.x)+2&&my>=a.y-2&&my<=b.y+2)return n}
@@ -4825,7 +4838,7 @@ function gfTreePress(g){
 }
 function gfTreeCommit(g,i){
   const t=g.gfTree,a=GF_TREE_ATTR[i],r=clamp(g.realm||0,0,JINGJIE.length-1);
-  t.growFast=t.attr===a;t.attr=a;t.preview=-1;t.hoverT=0;t.sel=r+'_'+a;t.growT=0;t.clickT=0;t.msg='';t.msgT=0;t.press=null;t.hover=null;
+  t.growFast=t.attr===a;t.open=-1;t.oa=[0,0,0,0,0,0,0,0];t.attr=a;t.preview=-1;t.hoverT=0;t.sel=r+'_'+a;t.growT=0;t.clickT=0;t.msg='';t.msgT=0;t.press=null;t.hover=null;
   // 换系后鼠标往往还停在刚才那颗球上——悬停「解除待命」，鼠标动一下才重新识别，否则会误触发预看
   t.bi=-1;t.hx=mouse.x;t.hy=mouse.y;
   gfTreeFit(t,0.35);beep(620,0.05,'triangle',0.03);
@@ -4833,11 +4846,17 @@ function gfTreeCommit(g,i){
 function gfTreeMove(g,dx,dy){
   const t=g.gfTree,L=gfTreeBuild(t.attr),cur=t.sel?L.byId[t.sel]:null;
   const o=cur?gfStar(cur):{x:0,y:-(g.realm||0)*GF_TREE.ROWH};
+  // 选中主干、这一层还收着、按的是它有秘术的那一侧 → 先展开，再走进那一侧的第一门秘术
+  if(cur&&cur.kind==='gf'&&t.open!==cur.r&&dx!==0){
+    const side=dx<0?'L':'R',kids=L.nodes.filter(n=>n.kind==='ms'&&n.r===cur.r&&n.side===side).sort((a,b)=>a.slot-b.slot);
+    if(kids.length&&!gfMishuShown(g,kids[0])){t.open=cur.r;t.sel=kids[0].id;beep(760,0.04,'triangle',0.03);return}
+  }
   let best=null,bc=1e9;
   for(const n of L.nodes){
-    if(n===cur)continue;
+    if(n===cur||!gfNodeVisible(g,t,n))continue;
     const s=gfStar(n),vx=s.x-o.x,vy=s.y-o.y,along=vx*dx+vy*dy;
     if(along<=0)continue;
+    if(Math.abs(vx*dy-vy*dx)>60)continue;
     const c=along+Math.abs(vx*dy-vy*dx)*3;
     if(c<bc){bc=c;best=n}
   }
@@ -4845,7 +4864,7 @@ function gfTreeMove(g,dx,dy){
 }
 function openGfTree(g){
   const ak=runGongfaAttr(g)||'jin',r=clamp(g.realm||0,0,JINGJIE.length-1);
-  const t=g.gfTree={attr:ak,preview:-1,sel:r+'_'+ak,cam:{cx:0,cy:GF_TREE.WC.y,zoom:1},tw:null,press:null,hover:null,msg:'',msgT:0,clickT:0,growT:-0.3,growFast:false,openT:0,time:0,hoverT:0,bi:-1,hx:-999,hy:-999};
+  const t=g.gfTree={attr:ak,preview:-1,sel:r+'_'+ak,cam:{cx:0,cy:GF_TREE.WC.y,zoom:1},tw:null,press:null,hover:null,msg:'',msgT:0,clickT:0,growT:-0.3,growFast:false,openT:0,time:0,hoverT:0,bi:-1,hx:-999,hy:-999,open:-1,oa:[0,0,0,0,0,0,0,0]};
   gfTreeFit(t);
 }
 // 功法节点：境界不足 / 本局已定他系 / 参悟未满 都不可修，原因写进 why
@@ -4898,6 +4917,9 @@ function updateGfTree(g,dt){
   t.time+=dt;t.openT+=dt;t.growT+=dt;t.msgT=Math.max(0,(t.msgT||0)-dt);
   // 镜头平滑移动
   if(t.tw){t.tw.t+=dt;const k=Math.min(1,t.tw.t/t.tw.dur),e=1-Math.pow(1-k,3),c=t.cam;c.cx=t.tw.fx+(t.tw.tx-t.tw.fx)*e;c.cy=t.tw.fy+(t.tw.ty-t.tw.fy)*e;c.zoom=t.tw.fz+(t.tw.tz-t.tw.fz)*e;if(k>=1)t.tw=null}
+  // 侧枝展开度：展开 / 收起各 0.35s
+  if(!t.oa)t.oa=[0,0,0,0,0,0,0,0];
+  for(let i=0;i<t.oa.length;i++){const tg=i===t.open?1:0;t.oa[i]=clamp(t.oa[i]+(tg>t.oa[i]?dt:-dt)/0.35,0,1)}
   // 按下 → 拖动平移（按在节点上也一样）；松开时没动过 → 点击
   if(t.press){
     if(mouse.down){
@@ -4909,7 +4931,12 @@ function updateGfTree(g,dt){
       if(!p.moved&&p.node){
         const now=performance.now();
         if(t.sel===p.node.id&&now-(t.clickT||0)<420){t.clickT=0;gfTreeTrain(g,p.node)}
-        else{t.sel=p.node.id;t.clickT=now;gfTreeFocus(t,p.node);beep(500,0.04,'triangle',0.03)}
+        else{
+          t.sel=p.node.id;t.clickT=now;
+          // 点主干：这一层的秘术侧枝展开（再点一下收起）；镜头推到 1.5 倍刚好装下两侧
+          if(p.node.kind==='gf'){if(t.open===p.node.r)t.open=-1;else{t.open=p.node.r;beep(760,0.05,'triangle',0.03)}}
+          gfTreeFocus(t,p.node);beep(500,0.04,'triangle',0.03)
+        }
       }
     }
   }
@@ -4919,7 +4946,8 @@ function updateGfTree(g,dt){
   const ci=Math.max(0,GF_TREE_ATTR.indexOf(t.attr));
   if(t.bi>=0&&t.bi!==ci&&!t.press){t.hoverT+=dt;if(t.hoverT>0.14&&t.preview!==t.bi){t.preview=t.bi;t.growT=0;t.growFast=true;t.hoverT=0;beep(700,0.04,'triangle',0.02)}}
   else{t.hoverT=0;if(t.preview>=0){t.preview=-1;t.growT=0;t.growFast=true}}
-  const edge=(a,b,flag)=>{const v=!!(keys[a]||keys[b]);if(v&&!g[flag]){g[flag]=true;keys[a]=false;keys[b]=false;return true}if(!v)g[flag]=false;return false};
+  // 第二个键名留空时不能误读 keys['']（合成事件 code 为空会写进这个键）
+  const edge=(a,b,flag)=>{const v=!!(keys[a]||(b&&keys[b]));if(v&&!g[flag]){g[flag]=true;keys[a]=false;keys[b]=false;return true}if(!v)g[flag]=false;return false};
   if(edge('arrowup','w','_gtU'))gfTreeMove(g,0,-1);
   if(edge('arrowdown','s','_gtD'))gfTreeMove(g,0,1);
   if(edge('arrowleft','a','_gtL'))gfTreeMove(g,-1,0);
@@ -4930,8 +4958,8 @@ function updateGfTree(g,dt){
     if(keys[k]&&!g[flag]){g[flag]=true;keys[k]=false;gfTreeCommit(g,i)}
     if(!keys[k])g[flag]=false;
   }
-  // F：拉回整棵星树
-  if(edge('f','','_gtF')){gfTreeFit(t,0.5);beep(540,0.05,'triangle',0.03)}
+  // F：收起侧枝并拉回整棵星树
+  if(edge('f','','_gtF')){gfTreeCollapse(g);gfTreeFit(t,0.5);beep(540,0.05,'triangle',0.03)}
   if(edge('e','enter','_gtE'))gfTreeTrain(g,t.sel?gfTreeBuild(t.attr).byId[t.sel]:null);
   if((keys['g']&&!g._gHeld)||keys['escape']){keys['g']=false;keys['escape']=false;g.gfTree=null;beep(400,0.06,'triangle',0.04);return}
   if(!keys['g'])g._gHeld=false;
@@ -4940,6 +4968,7 @@ function gfDark(hex){const n=parseInt(hex.slice(1),16),r=(n>>16)&255,gg=(n>>8)&2
 function gfWrap(text,maxw){const out=[];let line='';for(const ch of text){if(ctx.measureText(line+ch).width>maxw&&line){out.push(line);line=ch}else line+=ch}if(line)out.push(line);return out}
 function drawGfTree(g){
   const t=g.gfTree,T=GF_TREE,TV=T.TV,preview=t.preview>=0,shownAttr=preview?GF_TREE_ATTR[t.preview]:t.attr,L=gfTreeBuild(shownAttr),z=t.cam.zoom;
+  const oaOf=i=>preview?0:(t.oa[i]||0);
   const dt0=clamp(t.time-(t._lastT===undefined?t.time:t._lastT),0,0.05);t._lastT=t.time;
   const attrOf=a=>GONGFA_ATTR.find(x=>x.key===a)||{name:'?',color:'#888888',desc:''};
   // 「本局」金环跟本局真正定下的那一系（runGongfaAttr），不是当前查看的树
@@ -4951,7 +4980,7 @@ function drawGfTree(g){
   ctx.fillStyle='rgba(18,14,30,0.96)';roundRect(16,8,528,302,10);ctx.fill();
   ctx.strokeStyle='rgba(200,168,96,0.55)';ctx.lineWidth=1;roundRect(16.5,8.5,527,301,10);ctx.stroke();
   ctx.font=font(12,true);ctx.fillStyle='#ffe9a8';ctx.fillText('修炼台',28,25);
-  ctx.font=font(6.5);ctx.fillStyle='#9a8f78';ctx.fillText('点节点推近 · F 回整树 · 滚轮缩放 · 拖动平移 · 双击/E 修炼 · ↑↓←→ 移动 · 1–6 换系 · G/ESC 关闭',76,25);
+  ctx.font=font(6.5);ctx.fillStyle='#9a8f78';ctx.fillText('点主干展开秘术并推近 · F 收起回整树 · 滚轮缩放 · 拖动平移 · 双击/E 修炼 · ↑↓←→ 移动 · 1–6 换系 · G/ESC 关闭',76,25);
   ctx.font=font(8,true);ctx.fillStyle='#ffd76a';ctx.textAlign='right';ctx.fillText('灵石 '+(g.lingshi||0),536,25);ctx.textAlign='left';
   // ---- 视口：星空 + 星云 + 境界行 ----
   ctx.save();roundRect(TV.x,TV.y,TV.w,TV.h,6);ctx.clip();
@@ -4979,19 +5008,21 @@ function drawGfTree(g){
   ctx.lineCap='round';
   L.edges.forEach((e,ei)=>{
     const A=L.byId[e.a],B=L.byId[e.b];if(!A||!B)return;
-    const pb=gfAppear(t,B);if(pb<=0)return;
-    const sa=gfStar(A),sb=gfStar(B),pa=gfW2S(t,sa.x,sa.y),pt=gfW2S(t,sb.x,sb.y),ex=pa.x+(pt.x-pa.x)*pb,ey=pa.y+(pt.y-pa.y)*pb;
+    // 侧枝线跟着秘术一起从主干往外长；秘术之间的前置线要两头都长出来才画
+    const shA=gfMishuShown(g,A),shB=gfMishuShown(g,B),oaA=oaOf(A.r),oaB=oaOf(B.r);
+    let pb=gfAppear(t,B);if(e.type==='branch')pb*=shB?1:gfOa(oaB,B);else if(e.type==='pre')pb*=Math.min(shA?1:gfOa(oaA,A),shB?1:gfOa(oaB,B));if(pb<=0)return;
+    const sa=gfNodePos(A,oaA,shA),sb=gfNodePos(B,oaB,shB),pa=gfW2S(t,sa.x,sa.y),pt=gfW2S(t,sb.x,sb.y),ex=pa.x+(pt.x-pa.x)*pb,ey=pa.y+(pt.y-pa.y)*pb;
     const stB=gfNodeStatusAny(g,B),learned=stB.s==='已修';
     if(learned){ctx.globalAlpha=treeA*0.16;ctx.strokeStyle='#ffd257';ctx.lineWidth=5*z;ctx.beginPath();ctx.moveTo(pa.x,pa.y);ctx.lineTo(ex,ey);ctx.stroke()}
-    ctx.globalAlpha=treeA*(learned?0.95:0.4);ctx.strokeStyle=learned?'#ffd257':stB.c;ctx.lineWidth=(learned?2.2:e.type==='trunk'?1.6:1.1)*Math.max(0.7,z);
+    ctx.globalAlpha=treeA*(learned?0.95:e.type==='branch'?0.5:0.4);ctx.strokeStyle=learned?'#ffd257':stB.c;ctx.lineWidth=(learned?2.2:e.type==='trunk'?1.6:1.1)*Math.max(0.7,z);
     ctx.beginPath();ctx.moveTo(pa.x,pa.y);ctx.lineTo(ex,ey);ctx.stroke();
     if(learned){const k=(t.time*0.55+ei*0.37)%1,px=pa.x+(pt.x-pa.x)*k,py=pa.y+(pt.y-pa.y)*k;ctx.globalAlpha=treeA;ctx.fillStyle='#fff6d0';ctx.beginPath();ctx.arc(px,py,2.2*Math.max(0.7,z),0,Math.PI*2);ctx.fill()}
   });
   ctx.globalAlpha=1;ctx.lineWidth=1;
   // ---- 星点 ----
   L.nodes.forEach((n,idx)=>{
-    const p=gfAppear(t,n);if(p<=0)return;
-    const s=gfStar(n),pt=gfW2S(t,s.x,s.y),st=gfNodeStatusAny(g,n),hot=n===t.hover,sel=n.id===t.sel;
+    const shown=gfMishuShown(g,n),oa=oaOf(n.r);let p=gfAppear(t,n);if(!shown)p*=gfOa(oa,n);if(p<=0)return;
+    const s=gfNodePos(n,oa,shown),pt=gfW2S(t,s.x,s.y),st=gfNodeStatusAny(g,n),hot=n===t.hover,sel=n.id===t.sel;
     if(!t.ha)t.ha={};const ha=t.ha[n.id]=clamp((t.ha[n.id]||0)+(hot?dt0*9:-dt0*9),0,1);
     const r=Math.max(2.5,s.r*z*(0.3+0.7*p)*(1+0.3*ha));
     ctx.globalAlpha=treeA*p;
@@ -4999,15 +5030,26 @@ function drawGfTree(g){
     const hg=ctx.createRadialGradient(pt.x,pt.y,r*0.2,pt.x,pt.y,halo);hg.addColorStop(0,hexA(st.c,st.s==='可修炼'?0.55:0.35));hg.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=hg;ctx.beginPath();ctx.arc(pt.x,pt.y,halo,0,Math.PI*2);ctx.fill();
     const bg=ctx.createRadialGradient(pt.x-r*0.3,pt.y-r*0.35,r*0.1,pt.x,pt.y,r);bg.addColorStop(0,'#ffffff');bg.addColorStop(0.35,st.c);bg.addColorStop(1,gfDark(st.c));
     ctx.fillStyle=bg;ctx.beginPath();ctx.arc(pt.x,pt.y,r,0,Math.PI*2);ctx.fill();
-    if(n.kind==='gf'){ctx.strokeStyle=hexA(st.c,0.9);ctx.lineWidth=1;ctx.beginPath();ctx.arc(pt.x,pt.y,r+2.5,0,Math.PI*2);ctx.stroke()}
+    if(n.kind==='gf'){
+      ctx.strokeStyle=hexA(st.c,0.9);ctx.lineWidth=1;ctx.beginPath();ctx.arc(pt.x,pt.y,r+2.5,0,Math.PI*2);ctx.stroke();
+      // 主干星：四道细星芒，看着是星不是球
+      const gl=r*2.8;ctx.strokeStyle=hexA(st.c,0.55);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(pt.x-gl,pt.y);ctx.lineTo(pt.x+gl,pt.y);ctx.moveTo(pt.x,pt.y-gl);ctx.lineTo(pt.x,pt.y+gl);ctx.stroke();
+    }
     if(st.s==='参悟中'&&st.full){ctx.strokeStyle='#8fb4ff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(pt.x,pt.y,r+4,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,st.prog/st.full));ctx.stroke()}
     if(st.s==='已修'){const a=t.time*0.8+idx,l=r*2.2;ctx.strokeStyle='rgba(255,240,180,0.85)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(pt.x-Math.cos(a)*l,pt.y-Math.sin(a)*l);ctx.lineTo(pt.x+Math.cos(a)*l,pt.y+Math.sin(a)*l);ctx.moveTo(pt.x+Math.sin(a)*l,pt.y-Math.cos(a)*l);ctx.lineTo(pt.x-Math.sin(a)*l,pt.y+Math.cos(a)*l);ctx.stroke()}
     if(sel){ctx.setLineDash([3,3]);ctx.lineDashOffset=-t.time*12;ctx.strokeStyle='#ffffff';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(pt.x,pt.y,r+5,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])}
     else if(hot){ctx.strokeStyle='rgba(255,255,255,0.55)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(pt.x,pt.y,r+4,0,Math.PI*2);ctx.stroke()}
     const fs=Math.max(5.5,(n.kind==='gf'?7:6)*Math.min(z,1.4));ctx.font=font(fs,n.kind==='gf'||sel);
     ctx.fillStyle=sel?'#ffffff':hexA(st.c,st.train||st.s==='已修'?1:0.85);ctx.shadowColor='rgba(0,0,0,0.9)';ctx.shadowBlur=2;
-    if(n.kind==='gf'){ctx.textAlign='center';if(z>=1.25||sel||hot)ctx.fillText(gongfaName(n.id).split('·')[1],pt.x,pt.y+r+fs+1)}
-    else{ctx.textAlign=n.side==='L'?'right':'left';ctx.fillText(n.m.n,n.side==='L'?pt.x-r-3:pt.x+r+3,pt.y+fs*0.4)}
+    if(n.kind==='gf'){
+      ctx.textAlign='center';ctx.globalAlpha=treeA*p*(sel||hot?1:0.85);ctx.fillText(gongfaName(n.id).split('·')[1],pt.x,pt.y+r+fs+1);ctx.globalAlpha=treeA*p;
+      // 收着的那层：主干星两侧各点几粒暗点，提示这一层还藏着秘术
+      const hidden={L:0,R:0};for(const m of L.nodes)if(m.kind==='ms'&&m.r===n.r&&!gfMishuShown(g,m))hidden[m.side]++;
+      const fade=1-gfOa(oa,n);if(fade>0.02){ctx.fillStyle=attrOf(shownAttr).color;ctx.globalAlpha=treeA*p*0.5*fade;
+        for(const sd of ['L','R']){const k=Math.min(3,hidden[sd]);for(let j=0;j<k;j++){ctx.beginPath();ctx.arc(pt.x+(sd==='L'?-1:1)*(r+5+j*3.5),pt.y+(j-1)*2.6,1.1*Math.max(0.7,z),0,Math.PI*2);ctx.fill()}}
+        ctx.globalAlpha=treeA*p}
+    }
+    else{ctx.textAlign=n.side==='L'?'right':'left';const tw=ctx.measureText(n.m.n).width;let lx=n.side==='L'?pt.x-r-3:pt.x+r+3;if(n.side==='L'&&lx-tw<TV.x+2)lx=TV.x+2+tw;if(n.side==='R'&&lx+tw>TV.x+TV.w-2)lx=TV.x+TV.w-2-tw;ctx.fillText(n.m.n,lx,pt.y+fs*0.4)}
     ctx.shadowBlur=0;ctx.textAlign='left';
   });
   ctx.globalAlpha=1;ctx.lineWidth=1;
@@ -5049,6 +5091,8 @@ function drawGfTree(g){
       ctx.font=font(7);ctx.fillStyle='#c8c0a8';
       gfWrap(sub,C.w).slice(0,2).forEach(ln=>{ctx.fillText(ln,C.x,y);y+=8.5});
       ctx.fillText('参悟 '+st.prog+'/'+st.full,C.x,y);y+=8.5;
+      if(n.kind==='gf'){const hidden=L.nodes.filter(m=>m.kind==='ms'&&m.r===n.r&&!gfMishuShown(g,m)).length;
+        if(hidden>0){ctx.fillStyle='#8fb4ff';gfWrap(t.open===n.r?'再点一下或按 F：收起这一层':'这一层还有 '+hidden+' 门秘术没展开 · 点一下展开',C.w).slice(0,2).forEach(ln=>{ctx.fillText(ln,C.x,y);y+=8.5})}}
       if(st.why){ctx.fillStyle='#c07070';gfWrap(st.why,C.w).slice(0,2).forEach(ln=>{ctx.fillText(ln,C.x,y);y+=8.5})}
     }else{
       ctx.font=font(7);ctx.fillStyle='#8a7d5e';ctx.fillText('点一颗星查看详情',C.x,cardTop+13);
@@ -5059,7 +5103,7 @@ function drawGfTree(g){
   let ly=cardTop+104;
   ctx.font=font(6.5);
   lg.forEach((it,i)=>{const x=C.x+(i%2)*80,y=ly+Math.floor(i/2)*10;ctx.fillStyle=it[0];ctx.beginPath();ctx.arc(x+3,y-2,2.5,0,Math.PI*2);ctx.fill();ctx.fillStyle='#9a8f78';ctx.fillText(it[1],x+9,y)});
-  ctx.fillStyle='#6f6654';ctx.fillText('左侧点星换系 · 悬停预看 · F 拉回整树',C.x,ly+26);
+  ctx.fillStyle='#6f6654';ctx.fillText('点星换系 · 悬停预看 · 点主干展开 · F 收起',C.x,ly+26);
   ctx.restore();
 }
 function updateMeditate(g,dt){
