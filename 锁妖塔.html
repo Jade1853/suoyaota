@@ -1697,6 +1697,9 @@ addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;keys[e.code]=true;
     // 修成介绍卡与图鉴先吃掉 ESC
     if(game&&game.intro){game.intro=null;e.preventDefault();return}
     if(game&&game.mbook){game.mbook=null;e.preventDefault();return}
+    // 切屏回来时「暂停」层压在最上面：法诀盘不冻结战斗，ESC 一次掀掉暂停并收起法诀盘直接回游戏；
+    // 参悟面板留着（关掉它有代价，由玩家在面板里自己决定）
+    if(paused&&game&&(game.fajue||game.meditate)){paused=false;if(game.fajue)game.fajue=null;beep(600,0.08,'triangle',0.05);e.preventDefault();return}
     // 法诀盘与参悟面板优先吃掉 ESC
     if(game&&game.fajue){game.fajue=null;e.preventDefault();return}
     if(game&&game.gfTree){game.gfTree=null;beep(400,0.06,'triangle',0.04);e.preventDefault();return}
@@ -1845,7 +1848,8 @@ canvas.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('blur',()=>{
   mouse.down=false;
   for(const k in keys)keys[k]=false;
-  if(scene==='run'&&!storyOverlay)paused=true;
+  // 修炼树 / 图鉴 / 介绍卡已经接管并冻结战斗：切屏回来不叠「暂停」层，ESC 直接关面板回游戏
+  if(scene==='run'&&!storyOverlay&&!(game&&(game.gfTree||game.mbook||game.intro)))paused=true;
 });
 
 let scene='menu';
