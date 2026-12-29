@@ -4684,7 +4684,7 @@ function applyGongfaEffect(g,gfid){
 function hasBreakQual(g){
   if(!g)return false;
   if(g.realm>=JINGJIE.length-1&&realmPhase(g)>=2)return false;
-  return (g.gongfaInv||[]).some(fid=>gongfaJingjie(fid)===g.realm&&g.gongfaLearnedRun[fid]);
+  return Object.keys(g.gongfaLearnedRun||{}).some(fid=>g.gongfaLearnedRun[fid]&&gongfaJingjie(fid)===g.realm);
 }
 // 突破一期：前→中→后每期只涨一点点，三期合起来正好抵一次大境界晋升；
 // 后期再突破才换大境界，涨幅按一次完整晋升算
@@ -4732,6 +4732,86 @@ function answerQuestion(g,i){
     beep(220,0.2,'sawtooth',0.08);
   }
   m.resultT=1.4;m.stage='result';
+}
+
+// ===== 修炼树：参悟圆满即可直接修炼（不必捡到卷轴），分「境界×六属性」的分叉树加点 =====
+function openGfTree(g){ g.gfTree={ji:clamp(g.realm||0,0,JINGJIE.length-1),ak:0,msg:'',msgT:0}; }
+function gfNodeStatus(g,fid){
+  const ji=gongfaJingjie(fid),J=JINGJIE[ji];
+  const prog=(meta.gongfaProgress||{})[fid]||0;
+  const learned=!!(g.gongfaLearnedRun&&g.gongfaLearnedRun[fid]);
+  const ever=!!(meta.gongfaLearned&&meta.gongfaLearned[fid]);
+  if(learned)return{s:'已修',c:'#7fe0b0',train:false};
+  if(prog>=J.full)return{s:'可修炼',c:'#ffd76a',train:true};
+  if(prog>0)return{s:'参悟中',c:'#8fb4ff',train:false};
+  if(ever)return{s:'已修过',c:'#9ad0a0',train:false};
+  return{s:'未参悟',c:'#6a6478',train:false};
+}
+function updateGfTree(g,dt){
+  const t=g.gfTree;
+  t.msgT=Math.max(0,(t.msgT||0)-dt);
+  const up=keys['arrowup']||keys['w'],dn=keys['arrowdown']||keys['s'],lf=keys['arrowleft']||keys['a'],rt=keys['arrowright']||keys['d'];
+  if(up&&!g._gtU){g._gtU=true;t.ji=clamp(t.ji-1,0,JINGJIE.length-1);keys['arrowup']=false;keys['w']=false;beep(500,0.04,'triangle',0.03)}
+  if(!up)g._gtU=false;
+  if(dn&&!g._gtD){g._gtD=true;t.ji=clamp(t.ji+1,0,JINGJIE.length-1);keys['arrowdown']=false;keys['s']=false;beep(500,0.04,'triangle',0.03)}
+  if(!dn)g._gtD=false;
+  if(lf&&!g._gtL){g._gtL=true;t.ak=(t.ak+5)%6;keys['arrowleft']=false;keys['a']=false;beep(520,0.04,'triangle',0.03)}
+  if(!lf)g._gtL=false;
+  if(rt&&!g._gtR){g._gtR=true;t.ak=(t.ak+1)%6;keys['arrowright']=false;keys['d']=false;beep(520,0.04,'triangle',0.03)}
+  if(!rt)g._gtR=false;
+  if((keys['e']||keys['enter'])&&!g._gtE){
+    g._gtE=true;keys['e']=false;keys['enter']=false;
+    const fid=t.ji+'_'+GONGFA_ATTR[t.ak].key, st=gfNodeStatus(g,fid), cost=trainCost(fid);
+    if(st.train){
+      if((g.lingshi||0)<cost){t.msg='灵石不足，需 '+cost;t.msgT=1.6;beep(160,0.1,'square',0.05);}
+      else if(trainGongfa(g,fid)){g.gfTree=null;}
+    }else if(st.s==='未参悟'||st.s==='参悟中'){
+      t.msg='先在 T 参悟面板答满 '+JINGJIE[t.ji].full+' 题，圆满后此处可直接修炼';t.msgT=2;beep(160,0.1,'square',0.05);
+    }else{t.msg='此功法本局已修炼';t.msgT=1.4;beep(160,0.1,'square',0.05);}
+  }
+  if(!(keys['e']||keys['enter']))g._gtE=false;
+  if((keys['g']&&!g._gHeld)||keys['escape']){keys['g']=false;keys['escape']=false;g.gfTree=null;beep(400,0.06,'triangle',0.04);return;}
+  if(!keys['g'])g._gHeld=false;
+}
+function drawGfTree(g){
+  const t=g.gfTree;if(!t)return;
+  const px=18,py=10,pw=VW-36,ph=VH-20;
+  ctx.save();
+  ctx.fillStyle='rgba(8,6,14,0.93)';ctx.fillRect(0,0,VW,VH);
+  ctx.fillStyle='rgba(20,16,30,0.98)';roundRect(px,py,pw,ph,10);ctx.fill();
+  ctx.strokeStyle='#c8a860';ctx.lineWidth=1.5;roundRect(px+0.75,py+0.75,pw-1.5,ph-1.5,10);ctx.stroke();ctx.lineWidth=1;
+  drawTextCenter('修 炼 台',py+20,'#ffe9a8',15,true);
+  ctx.font=font(8);ctx.textAlign='center';ctx.fillStyle='#9a8a70';
+  ctx.fillText('参悟圆满的功法在此直接修炼（不占背包） · ↑↓换境界 ←→换属性 · E 修炼 · G/ESC 关闭',VW/2,py+34);
+  ctx.textAlign='left';
+  const x0=px+66,colW=(pw-78)/6,rowTop=py+46,rowH=(ph-92)/8,spineX=px+50;
+  ctx.strokeStyle='rgba(200,168,96,0.45)';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(spineX,rowTop+rowH/2);ctx.lineTo(spineX,rowTop+rowH*7+rowH/2);ctx.stroke();
+  for(let ji=0;ji<JINGJIE.length;ji++){
+    const cy=rowTop+ji*rowH+rowH/2;
+    ctx.strokeStyle='rgba(200,168,96,0.28)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(spineX,cy);ctx.lineTo(x0+colW*5+colW/2,cy);ctx.stroke();
+    ctx.fillStyle=ji===(g.realm||0)?'#ffe9a8':'#8a7d5e';ctx.font=font(9,true);ctx.textAlign='center';
+    ctx.fillText(JINGJIE[ji].name,px+24,cy+3);ctx.textAlign='left';
+    for(let ak=0;ak<6;ak++){
+      const A=GONGFA_ATTR[ak],fid=ji+'_'+A.key,st=gfNodeStatus(g,fid);
+      const nx=x0+ak*colW+2,nw=colW-6,nh=16,ny=cy-nh/2,sel=(t.ji===ji&&t.ak===ak);
+      ctx.fillStyle=st.s==='可修炼'?'rgba(92,72,30,0.92)':st.s==='已修'?'rgba(40,72,52,0.92)':'rgba(30,27,42,0.78)';
+      roundRect(nx,ny,nw,nh,4);ctx.fill();
+      ctx.strokeStyle=sel?'#ffe9a8':A.color;ctx.lineWidth=sel?2:1;
+      roundRect(nx+0.5,ny+0.5,nw-1,nh-1,4);ctx.stroke();ctx.lineWidth=1;
+      ctx.font=font(8,true);ctx.fillStyle=st.c;ctx.textAlign='left';ctx.fillText(A.name,nx+4,ny+11);
+      ctx.font=font(7);ctx.textAlign='right';ctx.fillText(st.s,nx+nw-3,ny+11);ctx.textAlign='left';
+    }
+  }
+  const fid=t.ji+'_'+GONGFA_ATTR[t.ak].key,st=gfNodeStatus(g,fid);
+  const prog=(meta.gongfaProgress||{})[fid]||0,full=JINGJIE[t.ji].full,fy=py+ph-40;
+  ctx.strokeStyle='rgba(200,168,96,0.3)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(px+20,fy-4);ctx.lineTo(px+pw-20,fy-4);ctx.stroke();
+  ctx.font=font(9,true);ctx.fillStyle='#e8e0c8';ctx.textAlign='left';ctx.fillText('《'+gongfaName(fid)+'》',px+24,fy+12);
+  ctx.font=font(8);ctx.fillStyle='#c8c0a8';ctx.fillText('参悟 '+prog+'/'+full+' · 修炼灵石 '+trainCost(fid)+' · 状态 '+st.s,px+24,fy+26);
+  ctx.textAlign='right';ctx.fillStyle='#ffe9a8';ctx.font=font(9,true);ctx.fillText('灵石 '+(g.lingshi||0),px+pw-24,fy+12);ctx.textAlign='left';
+  if((t.msgT||0)>0){ctx.textAlign='center';ctx.fillStyle='#ffd76a';ctx.font=font(9,true);ctx.fillText(t.msg,VW/2,fy+42);ctx.textAlign='left';}
+  ctx.restore();
 }
 
 function updateMeditate(g,dt){
@@ -5432,6 +5512,7 @@ function updateRun(g,dt){
   if(g.mbook){updateMbook(g,dt);return}
   // 参悟面板打开时暂停游戏
   if(g.meditate){updateMeditate(g,dt);return}
+  if(g.gfTree){updateGfTree(g,dt);return}
   // 秘术图鉴：随时可翻，翻阅时暂停
   if(keys['m']&&!g._mHeld){
     g._mHeld=true;keys['m']=false;openMbook(g);
@@ -5448,6 +5529,13 @@ function updateRun(g,dt){
     }
   }
   if(!keys['t'])g._tHeld=false;
+  // 修炼树：脱战按 G，专看“参悟圆满可直接修炼”的功法
+  if(keys['g']&&!g._gHeld){
+    g._gHeld=true;keys['g']=false;
+    if(inBattle(g)){g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1,text:'妖气未散，无法静心修炼',color:'#8a8496'});beep(160,0.1,'square',0.05);}
+    else{openGfTree(g);beep(600,0.08,'triangle',0.05);}
+  }
+  if(!keys['g'])g._gHeld=false;
   // 法诀盘：呼出时时间放慢到 30%，Tab 开关
   if(keys['tab']&&!g._tabHeld){g._tabHeld=true;toggleFajue(g)}
   if(!keys['tab'])g._tabHeld=false;
@@ -8618,6 +8706,7 @@ function renderRun(g){
 
   if(g.fajue)drawFajue(g);
   if(g.meditate){drawMeditate(g)}
+  if(g.gfTree)drawGfTree(g);
   if(g.mbook)drawMbook(g);
   if(g.intro)drawIntro(g);
   if(g.showHelp){
