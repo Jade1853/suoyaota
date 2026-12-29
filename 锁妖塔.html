@@ -1351,10 +1351,6 @@ function renderSlots(dt){
   drawTextCenter('轮 回 殿',22,'#e8c860',18,true);
   drawTextCenter(slotSceneMode==='save'?'选择存档位保存当前进度':'选择一位修行者：每档独立轮回、独立强化',38,'#9a8a70',8);
   slotBtns=[];slotDelBtns=[];slotActionBtns=[];slotBackBtn=null;slotHallBtn=null;
-  if(slotSceneMode==='start'){
-    const hb={x:VW-104,y:10,w:92,h:20};
-    drawButton(hb,'魂玉强化');slotHallBtn=hb;
-  }
   const slots=profiles;
   const cardX=32,cardW=VW-64,cardH=56,gap=6,top=48;
   for(let i=0;i<SLOT_COUNT;i++){
@@ -1797,7 +1793,6 @@ canvas.addEventListener('mousedown',e=>{
   }
   if(scene==='slots'){
     // 魂玉强化入口与返回按钮优先于卡片选中
-    if(slotHallBtn&&hitBtn(slotHallBtn)){if(curSlot<0){slotFlash('先选择一个档案再进魂玉强化');return}scene='hall';paused=false;beep(620,0.10,'triangle',0.05);return}
     // 删除按钮优先，避免与卡片选中冲突
     for(const b of slotDelBtns){if(hitBtn(b)){slotSel=b.i;slotDelete();return}}
     for(const b of slotActionBtns){
