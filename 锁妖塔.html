@@ -1039,7 +1039,29 @@ let curSlot=-1;       // 当前档案指针
 const SAVE_KEY='suoyata_save_v1';        // 旧版全局 meta（仅迁移用）
 const PROFILE_KEY='suoyata_profiles_v1'; // 新：档案数组
 const ACTIVE_KEY='suoyata_active_v1';    // 新：当前档案指针
-function defaultMeta(){return{jade:0,wudao:0,shenhun:0,week:1,perm:{hp:0,atk:0,spd:0,rate:0},runs:0,gongfaProgress:{},gongfaLearned:{},mishuProgress:{},mishuLearned:{},bgm:true,story:{v:1,seen:{}},guide:{v:1,done:{},muted:false}}}
+// 轮回殿·淬体树：四条主干（就是旧的四项，各 10 级封顶）各往上长两片叶子。
+// 叶子要主干先淬到 3 级，上叶还要下叶 1 级；价格 round(base × 1.35^级)。效果都在局内生效、永久保留。
+const HALL_TREE=[
+  {id:'hp',       name:'炼体',desc:'气血 +6',        base:30,max:10,pre:{},                 trunk:0,row:0},
+  {id:'hp_armor', name:'厚甲',desc:'受伤 -2%',       base:60,max:5, pre:{hp:3},             trunk:0,row:1},
+  {id:'hp_regen', name:'归元',desc:'每层回血 10',    base:80,max:5, pre:{hp:3,hp_armor:1},  trunk:0,row:2},
+  {id:'atk',      name:'炼气',desc:'攻击 +3%',       base:40,max:10,pre:{},                 trunk:1,row:0},
+  {id:'atk_boss', name:'破势',desc:'对妖王 +4%',     base:60,max:5, pre:{atk:3},            trunk:1,row:1},
+  {id:'atk_lingshi',name:'蓄灵',desc:'开局灵石 +30', base:80,max:5, pre:{atk:3,atk_boss:1}, trunk:1,row:2},
+  {id:'spd',      name:'身法',desc:'移速 +2.5',      base:35,max:10,pre:{},                 trunk:2,row:0},
+  {id:'spd_dash', name:'轻身',desc:'瞬身冷却 -0.15s',base:60,max:5, pre:{spd:3},            trunk:2,row:1},
+  {id:'spd_chest',name:'寻宝',desc:'箱子灵石 +20%',  base:80,max:5, pre:{spd:3,spd_dash:1}, trunk:2,row:2},
+  {id:'rate',     name:'灵力',desc:'射速 +2.5%',     base:45,max:10,pre:{},                 trunk:3,row:0},
+  {id:'rate_wd',  name:'凝神',desc:'悟道值 +5%',     base:60,max:5, pre:{rate:3},           trunk:3,row:1},
+  {id:'rate_jade',name:'聚魂',desc:'魂玉 +5%',       base:80,max:5, pre:{rate:3,rate_wd:1}, trunk:3,row:2},
+];
+const HALL_COLORS=['#ff8080','#ffd070','#8fe0b0','#8fc8ff'];
+const HALL_BY_ID={};HALL_TREE.forEach(n=>HALL_BY_ID[n.id]=n);
+function hallLv(id){return (meta.hall&&meta.hall.nodes&&typeof meta.hall.nodes[id]==='number')?meta.hall.nodes[id]:0}
+function hallPrice(n){return Math.round(n.base*Math.pow(1.35,hallLv(n.id)))}
+function hallPreText(n){return Object.keys(n.pre).map(k=>HALL_BY_ID[k].name+' '+hallLv(k)+'/'+n.pre[k]).join('、')}
+function hallPreShort(n){return Object.keys(n.pre).map(k=>HALL_BY_ID[k].name+n.pre[k]).join('·')}
+function defaultMeta(){return{jade:0,wudao:0,shenhun:0,week:1,hall:{nodes:{hp:0,atk:0,spd:0,rate:0},imprint:{}},runs:0,gongfaProgress:{},gongfaLearned:{},mishuProgress:{},mishuLearned:{},bgm:true,story:{v:1,seen:{}},guide:{v:1,done:{},muted:false}}}
 // 老存档补齐新字段：没有 story 的老档不突然弹序章；没存过 bgm 的，之前关了音效就默认静音
 function ensureMetaExtras(raw){
   const rawStory=(raw&&raw.story&&raw.story.seen&&typeof raw.story.seen==='object')?raw.story.seen:null;
@@ -1056,7 +1078,12 @@ function ensureMetaExtras(raw){
 // 档案里的 meta 统一过默认值与合法性；境界不存这里（只属于单局 run）
 function normMeta(raw){
   const m=Object.assign(defaultMeta(),raw||{});
-  m.perm=Object.assign(defaultMeta().perm,m.perm||{});
+  // 轮回殿永久树：老档只有 perm 四项，原样当主干搬进 hall.nodes；新档已有 hall 就以 hall 为准
+  if(!m.hall||typeof m.hall!=='object')m.hall={};
+  m.hall.nodes=Object.assign({},defaultMeta().hall.nodes,m.perm||{},(raw&&raw.hall&&raw.hall.nodes)||{});
+  m.hall.imprint=(m.hall.imprint&&typeof m.hall.imprint==='object')?m.hall.imprint:{};
+  delete m.perm;
+  HALL_TREE.forEach(n=>{const v=m.hall.nodes[n.id];m.hall.nodes[n.id]=(typeof v!=='number'||!isFinite(v)||v<0)?0:Math.min(n.max,Math.floor(v))});
   m.gongfaProgress=m.gongfaProgress||{};
   m.gongfaLearned=m.gongfaLearned||{};
   m.mishuProgress=m.mishuProgress||{};
@@ -1659,6 +1686,7 @@ const keys={};
 let telemetryOn=false;
 const _tele={samples:[],peak:0,floor:-1};
 addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;keys[e.code]=true;
+  if(e.key==='Tab'&&scene==='hall')e.preventDefault();
   if(e.key==='F9'||e.code==='F9'){e.preventDefault();telemetryOn=!telemetryOn;_tele.samples.length=0;_tele.floor=-1;return}
   // 音效开关：哪个界面都认这个键，夜里玩或者不方便出声时随手关掉
   if(e.key.toLowerCase()==='v'&&!e.repeat){toggleSfx();e.preventDefault();return}
@@ -1819,7 +1847,10 @@ canvas.addEventListener('mousedown',e=>{
     return;
   }
   if(scene==='menu'&&btnPrologueReplay&&hitBtn(btnPrologueReplay)){openStoryBeat('prologue',true);mouse.down=false;return}
+  if(scene==='hall'&&hallG&&hallG.gfTree){gfTreePress(hallG);return}
+  if(scene==='hall'&&btnHallTabI&&hitBtn(btnHallTabI)){hallTreeOpen();beep(620,0.05,'triangle',0.03);mouse.down=false;return}
   if(scene==='hall'&&btnHallBack&&hitBtn(btnHallBack)){openSlots('start','hall');beep(480,0.06,'triangle',0.04);mouse.down=false;return}
+  if(scene==='hall'&&hallBtns){for(const b of hallBtns){if(hitBtn(b)){if(hallSel===b.id)hallBuy(b.id);else{hallSel=b.id;beep(520,0.04,'triangle',0.02)}mouse.down=false;return}}}
   if(hitBtn(btnMain)){advanceFromMenu();beep(660,0.12,'triangle',0.06);return}
 });
 addEventListener('mouseup',()=>mouse.down=false);
@@ -1830,6 +1861,7 @@ addEventListener('wheel',e=>{
     if(so.log){e.preventDefault();so.logTop=Math.max(0,(so.logTop||0)+(e.deltaY>0?3:-3));}
     return;
   }
+  if(scene==='hall'&&hallG&&hallG.gfTree){e.preventDefault();gfTreeWheel(hallG.gfTree,e.deltaY);return}
   if(scene!=='run'||!game||paused||game.meditate||game.showHelp)return;
   e.preventDefault();
   if(game.gfTree){gfTreeWheel(game.gfTree,e.deltaY);return}
@@ -2173,18 +2205,18 @@ function newRun(){
   const realm=0,phase=0; // 境界只属于这一局：新局一律从炼气前期起
   const step=realm+phase/3;
   const realmAtk=Math.pow(1.2,step),realmHp=Math.pow(1.25,step),realmSpd=Math.pow(1.08,step),realmRate=Math.pow(1.1,step),realmRange=Math.pow(1.06,step);
-  const hpMax=Math.round((100+meta.perm.hp*6)*realmHp);
+  const hpMax=Math.round((100+hallLv('hp')*6)*realmHp);
   const g={
     week:w,floor:1,kills:0,time:0,camX:0,camY:0,
-    player:{x:0,y:0,r:6,hpMax:hpMax,hp:hpMax,items:Array.from({length:ITEM_SLOTS},()=>null),selItem:0,spd:(130+meta.perm.spd*2.5)*realmSpd,
-      atk:12*(1+meta.perm.atk*0.03)*realmAtk,
-      rate:2*(1+meta.perm.rate*0.025)*realmRate,
+    player:{x:0,y:0,r:6,hpMax:hpMax,hp:hpMax,items:Array.from({length:ITEM_SLOTS},()=>null),selItem:0,spd:(130+hallLv('spd')*2.5)*realmSpd,
+      atk:12*(1+hallLv('atk')*0.03)*realmAtk,
+      rate:2*(1+hallLv('rate')*0.025)*realmRate,
       range:BASE_RANGE*realmRange,rangeBoost:0,
       fireCd:0,dashCd:0,dashT:0,dashDx:0,dashDy:0,face:1,dir:'down',inv:0,flash:0,atkFlash:0,castT:0},
     buffs:{atk:0,spd:0,rate:0},
     enemies:[],bullets:[],ebullets:[],pickups:[],chests:[],fx:[],zones:[],
     rooms:[],areas:[],stairs:null,bossGate:null,curRoom:null,lockedRoom:null,
-    wudaoGain:0,jadeGain:0,lingshi:0,
+    wudaoGain:0,jadeGain:0,lingshi:hallLv('atk_lingshi')*30,
     realm:realm,phase:phase,gongfaInv:[],gongfaLearnedRun:{},mishuInv:[],mishuCd:{},fajue:null,
     decoSeed:(Math.random()*997)|0,   // 每局换一次：房间布局是固定的，装饰得靠它才不千篇一律
     lizhi:LIZHI_MAX,lizhiActive:false,meditate:null,
@@ -2199,6 +2231,7 @@ function newRun(){
   initMkBaseline(g.player);
   // 秘术永久保留：开局按永久修炼记录自动装配全部被动
   applyAllMishuPassives(g);
+  applyImprints(g); // 轮回殿烙印：炼气期的功法开局就自动修成
   recalcPassives(g);
   g.player.hp=g.player.hpMax;
   return g;
@@ -3995,7 +4028,7 @@ function tryDash(g,dt){
   const l=Math.hypot(dx,dy);
   p.dashDx=dx/l;p.dashDy=dy/l;
   if(Math.abs(dx)>=Math.abs(dy))p.dir=dx<0?'left':'right';else p.dir=dy<0?'up':'down';
-  p.dashT=0.16;p.dashCd=p.dashCdMax||2.2;p.inv=Math.max(p.inv,0.25+(p.dashInvBonus||0));
+  p.dashT=0.16;p.dashCd=Math.max(0.6,(p.dashCdMax||2.2)-hallLv('spd_dash')*0.15);p.inv=Math.max(p.inv,0.25+(p.dashInvBonus||0));
   // 流转：瞬身后短时间射速提升
   if(hasM(p,'liuzhuan'))addPBuf(p,'ratemul',1.5,0.30*mishuK(g));
   beep(660,0.15,'triangle',0.06);
@@ -4030,6 +4063,8 @@ function damagePlayer(g,d,src){
   }
   // 土属性功法 + 秘术减伤
   if(p.gflags&&p.gflags.reduce){d*=(1-p.gflags.reduce)}
+  // 轮回殿·厚甲：永久减伤
+  if(hallLv('hp_armor'))d*=(1-hallLv('hp_armor')*0.02)
   if(pBuf(p,'reduce')>0){d*=(1-clamp(pBufV(p,'reduce'),0,0.85))}
   // 火盾：被近身攻击时反烧对方
   if(pBuf(p,'huodun')>0&&src&&!src.dead){
@@ -4134,7 +4169,9 @@ function damageEnemy(g,e,d,opt){
   opt=opt||{};
   const dot=!!opt.dot;
   // 蚀骨咒、咒杀：受击加成
-  const dealt=d*enemyDmgTaken(e);
+  let dealt=d*enemyDmgTaken(e);
+  // 轮回殿·破势：对妖王的伤害
+  if(e.boss&&hallLv('atk_boss'))dealt*=1+hallLv('atk_boss')*0.04;
   e.hp-=dealt;
   const lethal=e.hp<=0&&!e.dead;
   e.flash=dot?0.045:HIT_FLASH_T;
@@ -4195,8 +4232,8 @@ function killEnemy(g,e){
       endRun(g,false);return;
     }
   }
-  let jade=randi(1,3)+Math.floor(wk*0.7);
-  let wd=randi(2,5)+Math.floor(wk*0.9);
+  let jade=Math.round((randi(1,3)+Math.floor(wk*0.7))*(1+hallLv('rate_jade')*0.05)); // 聚魂
+  let wd=Math.round((randi(2,5)+Math.floor(wk*0.9))*(1+hallLv('rate_wd')*0.05)); // 凝神
   if(e.boss){
     if(e.type==='boss'){jade+=90+wk*30;wd+=50+wk*15}
     else{jade+=35+wk*12;wd+=20+wk*8}
@@ -4347,16 +4384,17 @@ function fuluName(it){
 function chestLoot(g,x,y){
   const drop=(o)=>g.pickups.push(Object.assign({vx:rand(-48,48),vy:rand(-34,34),t:24},o));
   // 一、必得：一小堆灵石
-  drop({type:'lingshi',amount:randi(6,12),x:x+rand(-18,18),y:y+rand(-8,8)});
+  const chestMul=1+hallLv('spd_chest')*0.2; // 轮回殿·寻宝
+  drop({type:'lingshi',amount:Math.round(randi(6,12)*chestMul),x:x+rand(-18,18),y:y+rand(-8,8)});
   // 二、主掉落四选一
   const br=pickWeighted(CHEST_BRANCH).id;
   if(br==='gongfa'){
     dropGongfa(g,x+rand(-10,10),y+rand(-10,10),rand(-30,30),rand(-30,30),24);
   }else if(br==='mishu'){
     // 秘术全修完时改成一大笔灵石，免得开出一个空箱
-    if(!dropMishu(g,x+rand(-10,10),y+rand(-10,10)))drop({type:'lingshi',amount:randi(45,85),x:x,y:y});
+    if(!dropMishu(g,x+rand(-10,10),y+rand(-10,10)))drop({type:'lingshi',amount:Math.round(randi(45,85)*chestMul),x:x,y:y});
   }else if(br==='lingshi'){
-    drop({type:'lingshi',amount:randi(45,85),x:x,y:y});
+    drop({type:'lingshi',amount:Math.round(randi(45,85)*chestMul),x:x,y:y});
   }else{
     for(let i=0;i<3;i++){
       const px=x+rand(-22,22),py=y+rand(-20,20);
@@ -4605,7 +4643,7 @@ function startMeditate(g){
   completeGuide('meditate');
 }
 
-function trainGongfa(g,gfid){
+function trainGongfa(g,gfid,free){
   // 本局只修一系：首次修成功法定属性，之后他系只能修炼同属性功法（掉落不限，永久图鉴照常积累）
   const ak=gongfaAttr(gfid),locked=runGongfaAttr(g);
   if(locked&&locked!==ak){
@@ -4615,12 +4653,14 @@ function trainGongfa(g,gfid){
     return false;
   }
   const cost=trainCost(gfid);
-  if((g.lingshi||0)<cost){
-    g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.2,text:'灵石不足，无法修炼',color:'#ff8888'});
-    beep(160,0.12,'square',0.05);
-    return false;
+  if(!free){ // free = 轮回殿烙印自动修成：不花灵石、不弹介绍卡
+    if((g.lingshi||0)<cost){
+      g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.2,text:'灵石不足，无法修炼',color:'#ff8888'});
+      beep(160,0.12,'square',0.05);
+      return false;
+    }
+    g.lingshi-=cost;
   }
-  g.lingshi-=cost;
   const firstAttain=!locked;
   g.gongfaLearnedRun[gfid]=true;
   if(firstAttain){
@@ -4634,6 +4674,7 @@ function trainGongfa(g,gfid){
   g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.5,text:'修炼《'+gongfaName(gfid)+'》成',color:'#ffd76a'});
   beep(880,0.2,'triangle',0.08);
   // 修成先弹介绍卡，讲清效果、条件与各境界变化
+  if(free){g.fx.push({type:'text',x:g.player.x,y:g.player.y-30,t:1.8,text:'烙印生效：《'+gongfaName(gfid)+'》自动修成',color:'#c8a860'});return true}
   openIntro(g,'gongfa',gfid);
   triggerStory('attr_'+gongfaAttr(gfid));
   // 修炼后只获得突破资格，需在参悟面板按 B 或点击按钮手动突破
@@ -4709,6 +4750,7 @@ function breakRealm(g){
   const b=pl.mkBase;
   if(b){b.hpMax=Math.round(b.hpMax*hpF);b.atk*=atkF;b.spd*=spdF;b.rate*=rateF;b.range*=rangeF}
   pl.mpMax=mpMaxOf(g);pl.mp=pl.mpMax;
+  applyImprints(g); // 轮回殿烙印：到达境界时自动修成
   recalcPassives(g);
   pl.hp=Math.min(pl.hpMax,Math.round(pl.hp*hpF));
   g.fx.push({type:'text',x:pl.x,y:pl.y-30,t:2,text:big?('破境！入 '+realmLabel(g)):('修为精进 · '+realmLabel(g)),color:'#ffd76a'});
@@ -4719,6 +4761,18 @@ function breakRealm(g){
   return true;
 }
 
+// 轮回殿烙印：到达功法所在境界、且本局没定别的系时自动修成（开局炼气期的也算「到达」）
+function applyImprints(g){
+  const imp=(meta.hall&&meta.hall.imprint)||{};let n=0;
+  const locked=runGongfaAttr(g);
+  for(const fid in imp){
+    if(!imp[fid]||g.gongfaLearnedRun[fid])continue;
+    if(gongfaJingjie(fid)>(g.realm||0))continue;
+    const ak=gongfaAttr(fid);if(locked&&locked!==ak)continue;
+    if(trainGongfa(g,fid,true))n++;
+  }
+  return n;
+}
 // 参悟答题：键盘与鼠标共用同一套判分逻辑
 function answerQuestion(g,i){
   const m=g.meditate;
@@ -4867,12 +4921,19 @@ function gfTreeMove(g,dx,dy){
   if(best){t.sel=best.id;if(t.cam.zoom>gfTreeFitZoom()*1.05){const s=gfStar(best),c=gfClampCam(s.x,s.y,t.cam.zoom);gfTreeCamTo(t,c.x,c.y,t.cam.zoom,0.25)}beep(520,0.04,'triangle',0.03)}
 }
 function openGfTree(g){
-  const ak=runGongfaAttr(g)||'jin',r=clamp(g.realm||0,0,JINGJIE.length-1);
+  const ak=g.hallMode?hallBestAttr():(runGongfaAttr(g)||'jin'),r=g.hallMode?0:clamp(g.realm||0,0,JINGJIE.length-1);
   const t=g.gfTree={attr:ak,preview:-1,sel:r+'_'+ak,cam:{cx:0,cy:GF_TREE.WC.y,zoom:1},tw:null,press:null,hover:null,msg:'',msgT:0,clickT:0,growT:-0.3,growFast:false,openT:0,time:0,hoverT:0,bi:-1,hx:-999,hy:-999,open:-1,oa:[0,0,0,0,0,0,0,0]};
   gfTreeFit(t);
 }
 // 功法节点：境界不足 / 本局已定他系 / 参悟未满 都不可修，原因写进 why
 function gfNodeStatus(g,fid){
+  if(g.hallMode){
+    const J=JINGJIE[gongfaJingjie(fid)],prog=(meta.gongfaProgress||{})[fid]||0;
+    if(meta.hall.imprint[fid])return{s:'已烙印',c:'#7fe0b0',train:false,prog,full:J.full};
+    if(prog>=J.full)return{s:'可烙印',c:'#ffd76a',train:true,prog,full:J.full};
+    if(prog>0)return{s:'参悟中',c:'#8fb4ff',train:false,why:'先在塔内参悟面板答满 '+J.full+' 题，圆满后可在此烙印',prog,full:J.full};
+    return{s:'未参悟',c:'#6a6478',train:false,why:'先在塔内参悟面板答满 '+J.full+' 题',prog,full:J.full};
+  }
   const ji=gongfaJingjie(fid),J=JINGJIE[ji],ak=gongfaAttr(fid);
   const prog=(meta.gongfaProgress||{})[fid]||0;
   const learned=!!(g.gongfaLearnedRun&&g.gongfaLearnedRun[fid]);
@@ -4894,6 +4955,7 @@ function mishuNodeStatus(g,id){
   const full=mishuFull(m),prog=mishuProg(id);
   if(mishuLearned(id))return{s:'已修',c:'#7fe0b0',train:false,prog,full};
   if(prog<full)return{s:prog>0?'参悟中':'未参悟',c:prog>0?'#8fb4ff':'#6a6478',train:false,why:'先在 T 参悟面板答满 '+full+' 题，圆满后此处可直接修炼',prog,full};
+  if(g.hallMode)return{s:'圆满',c:'#9ad0a0',train:false,why:'秘术只能在塔内用灵石修炼，殿里只看',prog,full};
   if(!mishuRealmOK(g,m))return{s:'需'+JINGJIE[m.r].name,c:'#c07070',train:false,why:'境界不足，需 '+JINGJIE[m.r].name+' 期',prog,full};
   if(!mishuAttrOK(m))return{s:'需'+mishuAttrName(id).replace('系','')+'功法',c:'#c07070',train:false,why:'需先修成'+mishuAttrName(id)+'功法',prog,full};
   if(!mishuPreOK(m))return{s:'缺前置',c:'#c07070',train:false,why:'前置未修：'+(m.pre||[]).filter(p=>!mishuLearned(p)).map(p=>mishuName(p)).join('、'),prog,full};
@@ -4902,7 +4964,15 @@ function mishuNodeStatus(g,id){
 function gfNodeStatusAny(g,n){return n.kind==='gf'?gfNodeStatus(g,n.id):mishuNodeStatus(g,n.id)}
 // 修炼：先按节点状态拦下并给原因，再扣灵石；修成后先在星上闪一下，再关树让介绍卡与跳字弹出来
 function gfTreeTrain(g,n){
-  const t=g.gfTree;if(!n)return;
+  const t=g.gfTree;if(!n||!t)return;
+  if(g.hallMode){ // 烙印页：只对圆满功法生效，花魂玉；秘术不可操作
+    if(n.kind!=='gf'){t.msg='秘术只能在塔内用灵石修炼';t.msgT=2.2;beep(160,0.1,'square',0.05);return}
+    const st=gfNodeStatus(g,n.id);if(!st.train){t.msg=st.why||st.s;t.msgT=2.2;beep(160,0.1,'square',0.05);return}
+    const cost=hallImprintCost(n.id);
+    if(meta.jade<cost){t.msg='魂玉不足，需 '+cost+'（现有 '+meta.jade+'）';t.msgT=2;beep(160,0.1,'square',0.05);return}
+    meta.jade-=cost;meta.hall.imprint[n.id]=true;saveMeta();
+    t.msg='已烙印《'+gongfaName(n.id)+'》：到 '+JINGJIE[gongfaJingjie(n.id)].name+' 期且本局同系时自动修成';t.msgT=2.8;sndPick();return;
+  }
   const st=gfNodeStatusAny(g,n);
   const cost=n.kind==='gf'?trainCost(n.id):mishuLsCost(n.id);
   if(!st.train){t.msg=st.why||'本局已修炼';t.msgT=2.2;beep(160,0.1,'square',0.05);return}
@@ -4976,16 +5046,17 @@ function drawGfTree(g){
   const dt0=clamp(t.time-(t._lastT===undefined?t.time:t._lastT),0,0.05);t._lastT=t.time;
   const attrOf=a=>GONGFA_ATTR.find(x=>x.key===a)||{name:'?',color:'#888888',desc:''};
   // 「本局」金环跟本局真正定下的那一系（runGongfaAttr），不是当前查看的树
-  const ci=Math.max(0,GF_TREE_ATTR.indexOf(runGongfaAttr(g)||t.attr)),cr=clamp(g.realm||0,0,JINGJIE.length-1);
+  const hall=!!g.hallMode;
+  const ci=hall?-1:Math.max(0,GF_TREE_ATTR.indexOf(runGongfaAttr(g)||t.attr)),cr=hall?-1:clamp(g.realm||0,0,JINGJIE.length-1);
   const treeA=preview?0.55:1;
   ctx.save();
   // ---- 面板 ----
   ctx.fillStyle='rgba(0,0,0,0.72)';ctx.fillRect(0,0,VW,VH);
   ctx.fillStyle='rgba(18,14,30,0.96)';roundRect(16,8,528,302,10);ctx.fill();
   ctx.strokeStyle='rgba(200,168,96,0.55)';ctx.lineWidth=1;roundRect(16.5,8.5,527,301,10);ctx.stroke();
-  ctx.font=font(12,true);ctx.fillStyle='#ffe9a8';ctx.fillText('修炼台',28,25);
-  ctx.font=font(6.5);ctx.fillStyle='#9a8f78';ctx.fillText('点主干展开秘术并推近 · F 收起回整树 · 滚轮缩放 · 拖动平移 · 双击/E 修炼 · ↑↓←→ 移动 · 1–6 换系 · G/ESC 关闭',76,25);
-  ctx.font=font(8,true);ctx.fillStyle='#ffd76a';ctx.textAlign='right';ctx.fillText('灵石 '+(g.lingshi||0),536,25);ctx.textAlign='left';
+  ctx.font=font(12,true);ctx.fillStyle='#ffe9a8';ctx.fillText(hall?'烙印页 · 轮回殿':'修炼台',28,25);
+  ctx.font=font(6.5);ctx.fillStyle='#9a8f78';ctx.fillText(hall?'圆满功法花魂玉烙印，到达境界自动修成 · 点主干展开秘术 · F 收起 · 滚轮缩放 · 拖动平移 · 双击/E 烙印 · ↑↓←→ 移动 · 1–6 换系 · Tab/ESC 回淬体页':'点主干展开秘术并推近 · F 收起回整树 · 滚轮缩放 · 拖动平移 · 双击/E 修炼 · ↑↓←→ 移动 · 1–6 换系 · G/ESC 关闭',76,25);
+  ctx.font=font(8,true);ctx.fillStyle='#ffd76a';ctx.textAlign='right';ctx.fillText((hall?'魂玉 ':'灵石 ')+(hall?meta.jade:(g.lingshi||0)),536,25);ctx.textAlign='left';
   // ---- 视口：星空 + 星云 + 境界行 ----
   ctx.save();roundRect(TV.x,TV.y,TV.w,TV.h,6);ctx.clip();
   const sky=ctx.createLinearGradient(0,TV.y,0,TV.y+TV.h);sky.addColorStop(0,'rgba(12,10,28,0.98)');sky.addColorStop(1,'rgba(26,20,44,0.98)');ctx.fillStyle=sky;ctx.fillRect(TV.x,TV.y,TV.w,TV.h);
@@ -5088,10 +5159,10 @@ function drawGfTree(g){
       const st=gfNodeStatusAny(g,n);
       const name=n.kind==='gf'?'《'+gongfaName(n.id)+'》':'《'+n.m.n+'》·'+mishuTier(n.id).name+'阶';
       const sub=n.kind==='gf'?attrOf(gongfaAttr(n.id)).desc+'（本局生效，不占背包）':mishuTypeName(n.id)+' · '+mishuAttrName(n.id)+' · '+n.m.d+'（永久，跨局带入）';
-      const cost=n.kind==='gf'?trainCost(n.id):mishuLsCost(n.id),enough=(g.lingshi||0)>=cost;
+      const cost=hall?hallImprintCost(n.id):(n.kind==='gf'?trainCost(n.id):mishuLsCost(n.id)),enough=(hall?meta.jade:(g.lingshi||0))>=cost;
       let y=cardTop+14;
       ctx.font=font(8.5,true);ctx.fillStyle='#e8e0c8';ctx.fillText(name,C.x,y);y+=10;
-      ctx.font=font(7.5,true);ctx.fillStyle=st.s==='已修'?'#7fe0b0':st.train?(enough?'#ffd76a':'#c07070'):'#8a7d5e';ctx.fillText(st.s==='已修'?'已修成'+(n.kind==='gf'?' · 本局生效':' · 永久生效'):st.train?(enough?'双击 / E 修炼 · '+cost+' 灵石':'灵石不足，需 '+cost):'不可修炼 · '+st.s,C.x,y);y+=9;
+      ctx.font=font(7.5,true);ctx.fillStyle=st.s==='已修'?'#7fe0b0':st.train?(enough?'#ffd76a':'#c07070'):'#8a7d5e';ctx.fillText(hall?(st.s==='已烙印'?'已烙印 · 到 '+JINGJIE[gongfaJingjie(n.id)].name+' 期自动修成':st.train?(enough?'双击 / E 烙印 · '+cost+' 魂玉':'魂玉不足，需 '+cost):(n.kind==='ms'?(st.s+' · 只能在塔内修'):('不可烙印 · '+st.s))):(st.s==='已修'?'已修成'+(n.kind==='gf'?' · 本局生效':' · 永久生效'):st.train?(enough?'双击 / E 修炼 · '+cost+' 灵石':'灵石不足，需 '+cost):'不可修炼 · '+st.s),C.x,y);y+=9;
       ctx.font=font(7);ctx.fillStyle='#c8c0a8';
       gfWrap(sub,C.w).slice(0,2).forEach(ln=>{ctx.fillText(ln,C.x,y);y+=8.5});
       ctx.fillText('参悟 '+st.prog+'/'+st.full,C.x,y);y+=8.5;
@@ -5103,7 +5174,7 @@ function drawGfTree(g){
     }
   }
   // ---- 右下：图例 ----
-  const lg=[['#7fe0b0','已修'],['#ffd76a','可修炼（双击 / E）'],['#8fb4ff','参悟中'],['#c07070','条件不足'],['#6a6478','未参悟']];
+  const lg=[['#7fe0b0',hall?'已烙印':'已修'],['#ffd76a',hall?'可烙印（双击 / E）':'可修炼（双击 / E）'],['#8fb4ff','参悟中'],['#c07070',hall?'不可烙印':'条件不足'],['#6a6478','未参悟']];
   let ly=cardTop+104;
   ctx.font=font(6.5);
   lg.forEach((it,i)=>{const x=C.x+(i%2)*80,y=ly+Math.floor(i/2)*10;ctx.fillStyle=it[0];ctx.beginPath();ctx.arc(x+3,y-2,2.5,0,Math.PI*2);ctx.fill();ctx.fillStyle='#9a8f78';ctx.fillText(it[1],x+9,y)});
@@ -6460,6 +6531,8 @@ function updateRun(g,dt){
       if(keys['e']&&!(g._eHeld)){
         g._eHeld=true;
         g.floor++;
+        // 轮回殿·归元：每上一层回血
+        if(hallLv('hp_regen'))p.hp=Math.min(p.hpMax,p.hp+hallLv('hp_regen')*10);
         // 局内成长：每下一层玩家射速 +12.6%（数值方案C，与怪物层增同斜率）
         p.rate*=1.126;
         // 涅槃：每层限一次，换层重置
@@ -6740,14 +6813,34 @@ function advanceFromMenu(){
   }
 }
 
-const PERM_SHOP=[
-  {key:'hp',name:'炼体',desc:'气血上限 +6',base:30},
-  {key:'atk',name:'炼气',desc:'攻击 +3%',base:40},
-  {key:'spd',name:'身法',desc:'移速 +2.5',base:35},
-  {key:'rate',name:'灵力',desc:'射速 +2.5%',base:45},
-];
-function shopPrice(item){return Math.round(item.base*Math.pow(1.35,meta.perm[item.key]))}
-let shopSel=0;
+let hallSel='hp';
+let hallBtns=null;
+let hallG=null,btnHallTabC=null,btnHallTabI=null;
+function hallImprintCost(fid){return 40*(gongfaJingjie(fid)+1)}
+// 烙印页默认打开哪一系：圆满/烙印最多的那系；都空就金
+function hallBestAttr(){
+  let best='jin',bn=-1;
+  for(const ak of GF_TREE_ATTR){let n=0;for(const fid in meta.gongfaProgress){if(gongfaAttr(fid)!==ak)continue;const J=JINGJIE[gongfaJingjie(fid)];if(meta.hall.imprint[fid]||(meta.gongfaProgress[fid]||0)>=J.full)n++}if(n>bn){bn=n;best=ak}}
+  return best;
+}
+// 烙印页：借用局内修炼树的全部画法与操作，给它一个「伪局」——境界拉满只为显示，不读任何局内状态
+function hallTreeOpen(){
+  if(!hallG)hallG={hallMode:true,gfTree:null,fx:[],realm:JINGJIE.length-1,phase:0,lingshi:0,gongfaLearnedRun:{},gongfaInv:[],mishuInv:[],mishuCd:{},meditate:null};
+  hallG.lingshi=meta.jade;
+  openGfTree(hallG);
+}
+let hallMsg='',hallMsgT=0;
+// 淬炼一个节点：上限、前置、魂玉三道关都过了才写 meta.hall.nodes
+function hallBuy(id){
+  const n=HALL_BY_ID[id];if(!n)return;
+  const lv=hallLv(id);
+  if(lv>=n.max){hallMsg=n.name+' 已圆满';hallMsgT=1.4;beep(160,0.12,'square',0.06);return}
+  for(const k in n.pre)if(hallLv(k)<n.pre[k]){hallMsg='先淬 '+hallPreText(n);hallMsgT=1.8;beep(160,0.12,'square',0.06);return}
+  const price=hallPrice(n);
+  if(meta.jade<price){hallMsg='魂玉不足，需 '+price+'（现有 '+meta.jade+'）';hallMsgT=1.8;beep(160,0.2,'square',0.08);return}
+  meta.jade-=price;meta.hall.nodes[id]=lv+1;saveMeta();sndPick();
+  hallMsg=n.name+' 淬到 '+(lv+1)+' 级';hallMsgT=1.4;
+}
 
 // 轮回殿主的低语
 const HALL_LINES=[
@@ -6760,6 +6853,8 @@ const HALL_LINES=[
 let hallLine=Math.floor(Math.random()*HALL_LINES.length),hallChar=0,hallWait=0;
 
 function updateHall(dt){
+  if(hallG&&hallG.gfTree){updateGfTree(hallG,dt);return}
+  if(keys['tab']){keys['tab']=false;hallTreeOpen();beep(620,0.05,'triangle',0.03);return}
   hallChar+=dt*6;
   if(hallChar>=HALL_LINES[hallLine].length){
     hallChar=HALL_LINES[hallLine].length;
@@ -6770,20 +6865,17 @@ function updateHall(dt){
       hallLine=next;hallChar=0;hallWait=0;
     }
   }
-  if(keys['arrowup']||keys['w']){shopSel=(shopSel+PERM_SHOP.length-1)%PERM_SHOP.length;keys['arrowup']=false;keys['w']=false}
-  if(keys['arrowdown']||keys['s']){shopSel=(shopSel+1)%PERM_SHOP.length;keys['arrowdown']=false;keys['s']=false}
-  if(keys['e']||keys['enter']){
-    keys['e']=false;keys['enter']=false;
-    const item=PERM_SHOP[shopSel];
-    const price=shopPrice(item);
-    if(meta.jade>=price){
-      meta.jade-=price;meta.perm[item.key]++;
-      saveMeta();
-      sndPick();
-    }else{
-      beep(160,0.2,'square',0.08);
-    }
-  }
+  if(hallMsgT>0)hallMsgT-=dt;
+  // ←→ 换主干，↑↓ 沿主干上下（叶子在上）
+  const cur=HALL_BY_ID[hallSel]||HALL_TREE[0];hallSel=cur.id;
+  const at=(tr,row)=>HALL_TREE.find(n=>n.trunk===tr&&n.row===row)||cur;
+  let moved=false;
+  if(keys['arrowleft']||keys['a']){hallSel=at(Math.max(0,cur.trunk-1),cur.row).id;keys['arrowleft']=false;keys['a']=false;moved=true}
+  if(keys['arrowright']||keys['d']){hallSel=at(Math.min(3,cur.trunk+1),cur.row).id;keys['arrowright']=false;keys['d']=false;moved=true}
+  if(keys['arrowup']||keys['w']){if(cur.row<2)hallSel=at(cur.trunk,cur.row+1).id;keys['arrowup']=false;keys['w']=false;moved=true}
+  if(keys['arrowdown']||keys['s']){if(cur.row>0)hallSel=at(cur.trunk,cur.row-1).id;keys['arrowdown']=false;keys['s']=false;moved=true}
+  if(moved)beep(520,0.04,'triangle',0.02);
+  if(keys['e']||keys['enter']){keys['e']=false;keys['enter']=false;hallBuy(hallSel)}
 }
 
 let lastT=0;
@@ -7346,7 +7438,7 @@ function renderHall(){
     {label:'魂玉',val:meta.jade,c:'#ffd45a'},
     {label:'悟道值',val:meta.wudao,c:'#8fb4ff'},
     {label:'神魂',val:meta.shenhun,c:'#c79bff'},
-    {label:'周目',val:meta.week,c:'#7fe0b0'}
+    {label:'轮回次数',val:meta.runs,c:'#7fe0b0'}
   ];
   const cardW=102,cardGap=6;
   const cardX0=(VW-(cardW*4+cardGap*3))/2;
@@ -7407,45 +7499,40 @@ function renderHall(){
   rows.slice(0,3).forEach((ln,i)=>ctx.fillText(ln,bx+18,by2+14+i*12));
   ctx.textAlign='left';
 
-  // 右侧：淬炼肉身（单列四卡）
+  // 右侧：淬体树。四列 = 四条主干，主干在下、叶子往上长；连线在节点之间，亮的表示已淬过
   const shopX=180,shopW=VW-shopX-18;
   ctx.fillStyle='#8a8098';ctx.font=font(9);ctx.textAlign='center';
-  ctx.fillText('以魂玉淬炼肉身，永久生效',shopX+shopW/2,118);
+  ctx.fillText(hallMsgT>0?hallMsg:'以魂玉淬体，永久生效 · 叶子要主干先淬到 3 级',shopX+shopW/2,118);
+  if(hallMsgT>0){ctx.fillStyle='rgba(20,18,32,0.85)';const mw=ctx.measureText(hallMsg).width+12;roundRect(shopX+shopW/2-mw/2,109,mw,13,3);ctx.fill();ctx.fillStyle=hallMsg.indexOf('不足')>=0||hallMsg.indexOf('先淬')>=0?'#e8a0a0':'#ffe9a8';ctx.fillText(hallMsg,shopX+shopW/2,118)}
   ctx.textAlign='left';
-  const cw=shopW,ch=33,gapY=5;
-  const firstY=128;
-  PERM_SHOP.forEach((item,i)=>{
-    const x=shopX,y=firstY+i*(ch+gapY);
-    const sel=i===shopSel;
-    const lv=meta.perm[item.key];
-    const price=shopPrice(item);
-    const can=meta.jade>=price;
-    ctx.fillStyle=sel?'rgba(90,72,40,0.55)':'rgba(30,27,42,0.85)';
-    roundRect(x,y,cw,ch,5);ctx.fill();
-    ctx.strokeStyle=sel?'#e8c860':'rgba(90,82,120,0.6)';
+  const colGap=6,colW=(shopW-colGap*3)/4,nodeH=30;
+  const rowY=[216,172,128];
+  hallBtns=[];
+  HALL_TREE.forEach(n=>{
+    const x=shopX+n.trunk*(colW+colGap),y=rowY[n.row];
+    const lv=hallLv(n.id),maxed=lv>=n.max;
+    const locked=Object.keys(n.pre).some(k=>hallLv(k)<n.pre[k]);
+    const price=hallPrice(n),can=meta.jade>=price;
+    const sel=hallSel===n.id;
+    const up=HALL_TREE.find(o=>o.trunk===n.trunk&&o.row===n.row+1);
+    if(up){
+      ctx.strokeStyle=lv>0?'rgba(232,200,96,0.55)':'rgba(90,82,120,0.6)';ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.moveTo(x+colW/2,y);ctx.lineTo(x+colW/2,rowY[up.row]+nodeH);ctx.stroke();
+    }
+    ctx.fillStyle=sel?'rgba(90,72,40,0.6)':'rgba(30,27,42,0.85)';
+    roundRect(x,y,colW,nodeH,5);ctx.fill();
+    ctx.strokeStyle=sel?'#e8c860':maxed?'#c8a860':'rgba(90,82,120,0.6)';
     ctx.lineWidth=sel?2:1;
-    roundRect(x+0.5,y+0.5,cw-1,ch-1,5);ctx.stroke();
-    if(sel){
-      ctx.fillStyle='rgba(232,200,96,0.10)';
-      roundRect(x+2,y+2,cw-4,ch-4,4);ctx.fill();
-    }
-    const icons={hp:'#ff8080',atk:'#ffd070',spd:'#8fe0b0',rate:'#8fc8ff'};
-    const ic=icons[item.key]||'#e8c860';
-    ctx.fillStyle=ic;
-    ctx.fillRect(x+9,y+9,7,7);
-    ctx.fillStyle=sel?'#f0d878':'#c8c0b0';ctx.font=font(11,true);ctx.textAlign='left';
-    ctx.fillText(item.name,x+22,y+15);
-    ctx.fillStyle='#8a8298';ctx.font=font(8);
-    ctx.fillText(item.desc,x+22,y+27);
-    for(let d=0;d<5;d++){
-      ctx.fillStyle=d<Math.min(lv,5)?ic:'rgba(120,110,150,0.35)';
-      ctx.fillRect(x+cw-74+d*6,y+9,5,5);
-    }
-    ctx.fillStyle=can?'#ffd45a':'#6a5c48';ctx.font=font(10,true);ctx.textAlign='right';
-    ctx.fillText(price+' 玉',x+cw-8,y+15);
-    ctx.fillStyle=sel?(can?'#ffe9a8':'#c07070'):'#5a5268';ctx.font=font(8);
-    ctx.fillText(sel?(can?'按 E 购买':'魂玉不足'):'',x+cw-8,y+28);
-    ctx.textAlign='left';
+    roundRect(x+0.5,y+0.5,colW-1,nodeH-1,5);ctx.stroke();
+    const ic=HALL_COLORS[n.trunk];
+    ctx.fillStyle=locked?'#5a5268':ic;ctx.font=font(10,true);
+    ctx.fillText(n.name,x+7,y+13);
+    ctx.fillStyle=locked?'#6a6278':(can?ic:'#6a5c48');ctx.font=font(9);ctx.textAlign='right';
+    ctx.fillText(maxed?'圆满':('Lv'+lv+'·'+price+'玉'),x+colW-7,y+13);ctx.textAlign='left';
+    ctx.fillStyle=locked?'#7a7290':'#8a8298';ctx.font=font(8);
+    ctx.fillText(locked?('需 '+hallPreShort(n)):n.desc,x+7,y+25);
+    if(sel&&!locked&&!maxed){ctx.fillStyle=can?'#ffe9a8':'#c07070';ctx.font=font(8);ctx.textAlign='right';ctx.fillText(can?'E 淬炼':'魂玉不足',x+colW-7,y+25);ctx.textAlign='left'}
+    hallBtns.push({x,y,w:colW,h:nodeH,id:n.id});
   });
 
   btnHallBack={x:14,y:12,w:68,h:22};
@@ -7454,7 +7541,16 @@ function renderHall(){
   btnMain={x:VW/2-96,y:by-13,w:192,h:24};
   drawButton(btnMain,'进 入 锁 妖 塔');
   ctx.fillStyle='#6a6278';ctx.font=font(8);ctx.textAlign='center';
-  ctx.fillText('↑↓ 选择强化项 · E 购买 · 点击按钮开始',VW/2,VH-8);
+  ctx.fillText('←→↑↓ 选节点 · E 淬炼（点两下也行） · Tab 看烙印页 · 点击按钮开始',VW/2,VH-5);
+  // 右上：两页标签（淬体 / 烙印）
+  const tabs=[['淬 体',btnHallTabC={x:VW-14-150,y:22,w:72,h:20}],['烙 印',btnHallTabI={x:VW-14-74,y:22,w:72,h:20}]];
+  tabs.forEach(([lb,b])=>{
+    ctx.fillStyle='rgba(30,27,42,0.85)';roundRect(b.x,b.y,b.w,b.h,4);ctx.fill();
+    ctx.strokeStyle='rgba(200,168,96,0.5)';ctx.lineWidth=1;roundRect(b.x+0.5,b.y+0.5,b.w-1,b.h-1,4);ctx.stroke();
+    ctx.fillStyle='#e8d8a8';ctx.font=font(9,true);ctx.textAlign='center';ctx.fillText(lb,b.x+b.w/2,b.y+14);ctx.textAlign='left';
+  });
+  ctx.fillStyle='#8a8098';ctx.font=font(7);ctx.textAlign='center';ctx.fillText('Tab',btnHallTabI.x+btnHallTabI.w/2,btnHallTabI.y+btnHallTabI.h+8);ctx.textAlign='left';
+  if(hallG&&hallG.gfTree)drawGfTree(hallG);
   ctx.textAlign='left';
 }
 
