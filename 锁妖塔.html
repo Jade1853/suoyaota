@@ -1849,7 +1849,7 @@ canvas.addEventListener('mousedown',e=>{
   if(scene==='menu'&&btnPrologueReplay&&hitBtn(btnPrologueReplay)){openStoryBeat('prologue',true);mouse.down=false;return}
   if(scene==='hall'&&hallG&&hallG.gfTree){gfTreePress(hallG);return}
   if(scene==='hall'&&btnHallTabI&&hitBtn(btnHallTabI)){hallTreeOpen();beep(620,0.05,'triangle',0.03);mouse.down=false;return}
-  if(scene==='hall'&&btnHallBack&&hitBtn(btnHallBack)){openSlots('start','hall');beep(480,0.06,'triangle',0.04);mouse.down=false;return}
+  if(scene==='hall'&&btnHallBack&&hitBtn(btnHallBack)){hallG=null;scene='menu';paused=false;beep(480,0.06,'triangle',0.04);mouse.down=false;return} // 回游戏初始画面（主菜单），换档案从那里进
   if(scene==='hall'&&hallBtns){for(const b of hallBtns){if(hitBtn(b)){if(hallSel===b.id)hallBuy(b.id);else{hallSel=b.id;beep(520,0.04,'triangle',0.02)}mouse.down=false;return}}}
   if(hitBtn(btnMain)){advanceFromMenu();beep(660,0.12,'triangle',0.06);return}
 });
