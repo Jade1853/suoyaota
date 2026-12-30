@@ -1841,7 +1841,6 @@ canvas.addEventListener('mousedown',e=>{
         for(const b of meditTabBtns){
           if(hitBtn(b)){if(m.tab!==b.tab){m.tab=b.tab;m.sel=0;beep(560,0.05,'triangle',0.04)}return}
         }
-        if(meditBreakBtn&&hitBtn(meditBreakBtn)){if(barFull(game)&&hasBreakQual(game)){tryBreak(game);meditBreakBtn=null}else meditFill(game)}
       }
       return;
     }
@@ -1962,7 +1961,7 @@ const GUIDE_DEFS={
   move:{key:'WASD',text:'移动角色，离开出生小屋（方向键同样可用）'},
   aim:{key:'鼠标',text:'瞄准妖物，按住左键连发飞剑'},
   dash:{key:'空格',text:'瞬身闪避，约 2 秒冷却'},
-  meditate:{key:'T',text:'脱战按 T 打坐参悟：答题攒进度，修成功法后按 F 注灵石填修为、满了按 B 突破'},
+  meditate:{key:'T',text:'脱战按 T 参悟：答题攒进度；修成功法、注灵石填修为、突破都在 G 修炼台'},
   mishu_cast:{key:'Tab',text:'在 T 参悟中修成主动秘术，再按 Tab 开法诀盘，点卡片或数字键 1~6 施放'},
   pill:{key:'R',text:'按 R 服气血丹，回 20 气血；滚轮或点击道具栏切换选中格'},
   qingxin:{key:'R',text:'按 R 服清心丹：邪修时回理智，平常回 10 气血'},
@@ -4846,7 +4845,7 @@ function trainGongfa(g,gfid){
   // 修成先弹介绍卡，讲清效果、条件与各境界变化
   openIntro(g,'gongfa',gfid);
   triggerStory('attr_'+gongfaAttr(gfid));
-  // 修炼后只获得突破资格，需在参悟面板按 B 或点击按钮手动突破
+  // 修炼后只获得突破资格，需在修炼台（G）按 B 或点修为条手动突破
   return true;
 }
 
@@ -4912,7 +4911,7 @@ function hasBreakQual(g){
 }
 // 突破一期：前→中→后→大圆满每期只涨一点点，四期合起来正好抵一次大境界晋升；
 // 大圆满再突破才换大境界，涨幅按一次完整晋升算；每次突破都要花灵石
-// 修为条：每个小境界先在打坐面板里花灵石把修为填满（g.phaseExp 0..breakCost），填满才能按 B 突破，突破本身不再收钱
+// 修为条：每个小境界先在修炼台花灵石把修为填满（g.phaseExp 0..breakCost），填满才能按 B 突破，突破本身不再收钱
 function barCost(g){return breakCost(g)}
 function barExp(g){return clamp(g.phaseExp||0,0,barCost(g))}
 function barFull(g){return barExp(g)>=barCost(g)}
@@ -4927,7 +4926,7 @@ function statSnapshot(g){
   const p=g.player;
   return {atk:Math.round(p.atk*(1+g.buffs.atk)),hp:p.hpMax,spd:Math.round(p.spd*(1+g.buffs.spd)),rate:+(p.rate*(1+g.buffs.rate)).toFixed(1),range:Math.round(playerRange(g)),mp:p.mpMax};
 }
-// 打坐面板里按 F：往修为条注灵石
+// 修炼台里按 B / 点修为条（没满时）：往修为条注灵石
 function meditFill(g){
   if(barFull(g)){g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1,text:'修为已满，按 B 突破',color:'#ffe9a8'});return}
   if((g.lingshi||0)<=0){g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1,text:'没有灵石，修为涨不动',color:'#ff8888'});beep(160,0.1,'square',0.05);return}
@@ -4935,17 +4934,17 @@ function meditFill(g){
   g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1,text:'注入 '+put+' 灵石 · 修为 '+barExp(g)+'/'+barCost(g),color:'#ffd76a'});
   beep(520,0.08,'triangle',0.05);
 }
-// 打坐面板里按 B / 点按钮：先看功法，再看修为条；要渡劫的进阶转去躲雷劫
+// 修炼台里按 B / 点修为条（满了时）：先看功法，再看修为条；要渡劫的进阶转去躲雷劫
 function tryBreak(g){
   if(!hasBreakQual(g)){g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1,text:'需先修炼当前境界功法',color:'#c8c0a8'});return false}
-  if(!barFull(g)){g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.3,text:'修为未满（'+barExp(g)+'/'+barCost(g)+'），按 F 注入灵石',color:'#c8c0a8'});beep(160,0.1,'square',0.05);return false}
+  if(!barFull(g)){g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.3,text:'修为未满（'+barExp(g)+'/'+barCost(g)+'），按 B 注入灵石',color:'#c8c0a8'});beep(160,0.1,'square',0.05);return false}
   if(isJieBreak(g)){startJie(g);return true}
   return breakRealm(g);
 }
 // ---- 渡劫：关掉打坐面板，回到场景里躲 5 轮天雷；敌人敌弹停手、不能出手；被劈一下扣气血上限的 1/4，劈空了算失败 ----
 const JIE_ROUNDS=5,JIE_ZAPS=[3,4,5,6,8],JIE_R=44;
 function startJie(g){
-  g.meditate=null;meditBreakBtn=null;
+  g.meditate=null;g.gfTree=null;meditBreakBtn=null;
   g.jie={round:0,rounds:JIE_ROUNDS,state:'intro',t:0,zaps:[],hits:0,flash:0,hpBefore:g.player.hp,cost:jieFailCost(g)};
   g.fx.push({type:'text',x:g.player.x,y:g.player.y-40,t:1.5,text:'渡劫 · 躲开天雷',color:'#ffd76a'});
   beep(220,0.5,'sawtooth',0.08);
@@ -5132,7 +5131,7 @@ function answerQuestion(g,i){
 // 每棵树 = 该系功法主干（炼气在下、渡劫在上）+ 该系秘术与通用秘术侧枝；连线即前置；节点状态判定与 Phase 2 相同
 // 世界坐标：树根在 (0,0)，向上为负 y；镜头 cam={cx,cy,zoom}，屏幕位置 = 视口中心 + (世界 − 镜头) × 缩放
 const GF_TREE_ATTR=['jin','mu','shui','huo','tu','xie'];
-const GF_TREE={W:58,H:16,MW:32,MH:12,SLOT:36,ROWH:26,HALF:112,HEIGHT:206,BX:{x:44,y0:66,dy:40,R:12},TV:{x:70,y:40,w:306,h:258},CARD:{x:382,y:50,w:156},ZMAX:2.4,ZFOCUS:1.8,ZBRANCH:1.4,WC:{x:0,y:-96},HW:142,HH:116};
+const GF_TREE={W:58,H:16,MW:32,MH:12,SLOT:36,ROWH:26,HALF:112,HEIGHT:206,BX:{x:44,y0:66,dy:40,R:12},TV:{x:70,y:40,w:306,h:212},CARD:{x:382,y:50,w:156},ZMAX:2.4,ZFOCUS:1.8,ZBRANCH:1.4,WC:{x:0,y:-96},HW:142,HH:116};
 // 星空背景的固定随机点（确定性，不每帧变）
 const GF_STARS=Array.from({length:70},(_,i)=>({x:(i*0.618034)%1,y:(i*0.414214)%1,r:i%9===0?2:1,p:i*1.7,c:i%5===0?'#ffe9a8':'#ffffff'}));
 const _gfTreeCache={};
@@ -5216,6 +5215,7 @@ function gfTreeHit(g,mx,my){
 // 画布 mousedown：属性星 = 立即换系；其他地方记下按下点——移动超过 3px 就当拖动平移，松开没动才算点击（点星 = 选中并推近，同节点 320ms 内再点 = 修炼）
 function gfTreePress(g){
   const t=g.gfTree;
+  if(gfBarRect&&hitBtn(gfBarRect)){gfBarStep(g);t.press=null;return}
   const still=Math.abs(mouse.x-t.hx)+Math.abs(mouse.y-t.hy)<=3;
   const bi=(t.preview>=0&&still)?t.preview:gfBallAt(t,mouse.x,mouse.y);
   if(bi>=0){gfTreeCommit(g,bi);t.press=null;return}
@@ -5254,6 +5254,8 @@ function gfTreeMove(g,dx,dy){
   if(best){t.sel=best.id;if(t.cam.zoom>gfTreeFitZoom()*1.05){const s=gfStar(best),c=gfClampCam(s.x,s.y,t.cam.zoom);gfTreeCamTo(t,c.x,c.y,t.cam.zoom,0.25)}beep(520,0.04,'triangle',0.03)}
 }
 function openGfTree(g){
+  // 上一棵树是被 B/E 关掉的：松键那一帧树已经不在，边沿标记没清，重开后第一下会被吞——开树时全部清零
+  for(const k in g)if(k.startsWith('_gt'))g[k]=false;
   const ak=runGongfaAttr(g)||'jin',r=clamp(g.realm||0,0,JINGJIE.length-1);
   const t=g.gfTree={attr:ak,preview:-1,sel:r+'_'+ak,cam:{cx:0,cy:GF_TREE.WC.y,zoom:1},tw:null,press:null,hover:null,msg:'',msgT:0,clickT:0,growT:-0.3,growFast:false,openT:0,time:0,hoverT:0,bi:-1,hx:-999,hy:-999,open:-1,oa:[0,0,0,0,0,0,0,0]};
   gfTreeFit(t);
@@ -5356,11 +5358,32 @@ function updateGfTree(g,dt){
   // F：收起侧枝并拉回整棵星树
   if(edge('f','','_gtF')){gfTreeCollapse(g);gfTreeFit(t,0.5);beep(540,0.05,'triangle',0.03)}
   if(edge('e','enter','_gtE'))gfTreeTrain(g,t.sel?gfTreeBuild(t.attr).byId[t.sel]:null);
+  if(edge('b','','_gtB'))gfBarStep(g);
   if((keys['g']&&!g._gHeld)||keys['escape']){keys['g']=false;keys['escape']=false;g.gfTree=null;beep(400,0.06,'triangle',0.04);return}
   if(!keys['g'])g._gHeld=false;
 }
 function gfDark(hex){const n=parseInt(hex.slice(1),16),r=(n>>16)&255,gg=(n>>8)&255,b=n&255;return'rgb('+Math.round(r*0.4)+','+Math.round(gg*0.4)+','+Math.round(b*0.4)+')'}
 function gfWrap(text,maxw){const out=[];let line='';for(const ch of text){if(ctx.measureText(line+ch).width>maxw&&line){out.push(line);line=ch}else line+=ch}if(line)out.push(line);return out}
+// 修炼台底部的修为条：按 B 或点一下——没满就先注灵石；满了且功法修成就突破（要渡劫的进阶在条上写明），突破成功后关树让结算卡弹出
+let gfBarRect=null;
+function gfBarStep(g){
+  if(barFull(g)&&hasBreakQual(g)){if(tryBreak(g))g.gfTree=null;return}
+  meditFill(g);
+}
+function gfDrawBreakBar(g){
+  const TV=GF_TREE.TV,bx=TV.x,by=TV.y+TV.h+8,bw=TV.w,bh=34,qual=hasBreakQual(g),full=barFull(g),cost=barCost(g),exp=barExp(g),jie=isJieBreak(g);
+  ctx.fillStyle='rgba(40,30,16,0.92)';roundRect(bx,by,bw,bh,5);ctx.fill();
+  ctx.strokeStyle=full&&qual?'#ffd76a':'#6a5a3a';ctx.lineWidth=1;roundRect(bx+0.5,by+0.5,bw-1,bh-1,5);ctx.stroke();
+  ctx.fillStyle='#2a2012';roundRect(bx+10,by+9,110,8,4);ctx.fill();
+  if(exp>0){ctx.fillStyle=full?'#ffd76a':'#c8a040';roundRect(bx+10,by+9,Math.max(4,110*exp/cost),8,4);ctx.fill()}
+  ctx.font=font(7.5);ctx.fillStyle='#c8c0a8';ctx.textAlign='left';
+  ctx.fillText('修为 '+exp+' / '+cost+' 灵石',bx+126,by+16);
+  ctx.font=font(8.5,true);ctx.textAlign='center';
+  ctx.fillStyle=full&&qual?'#ffe9a8':'#8a7d5e';
+  ctx.fillText(!qual?'需先修炼当前境界功法':full?('按 B '+(jie?'渡劫 → ':'突破 → ')+nextRealmLabel(g)+(jie?'（雷劫 '+JIE_ROUNDS+' 轮）':'')):'按 B 注入灵石 · 下一期 '+nextRealmLabel(g),bx+bw/2,by+28);
+  ctx.textAlign='left';
+  gfBarRect={x:bx,y:by,w:bw,h:bh};
+}
 function drawGfTree(g){
   const t=g.gfTree,T=GF_TREE,TV=T.TV,preview=t.preview>=0,shownAttr=preview?GF_TREE_ATTR[t.preview]:t.attr,L=gfTreeBuild(shownAttr),z=t.cam.zoom;
   const oaOf=i=>preview?0:(t.oa[i]||0);
@@ -5375,7 +5398,7 @@ function drawGfTree(g){
   ctx.fillStyle='rgba(18,14,30,0.96)';roundRect(16,8,528,302,10);ctx.fill();
   ctx.strokeStyle='rgba(200,168,96,0.55)';ctx.lineWidth=1;roundRect(16.5,8.5,527,301,10);ctx.stroke();
   ctx.font=font(12,true);ctx.fillStyle='#ffe9a8';ctx.fillText('修炼台',28,25);
-  ctx.font=font(6.5);ctx.fillStyle='#9a8f78';ctx.fillText('点主干展开秘术并推近 · F 收起回整树 · 滚轮缩放 · 拖动平移 · 双击/E 修炼 · ↑↓←→ 移动 · 1–6 换系 · G/ESC 关闭',76,25);
+  ctx.font=font(6.5);ctx.fillStyle='#9a8f78';ctx.fillText('点主干展开秘术 · F 收起回整树 · 滚轮缩放 · 拖动平移 · 双击/E 修炼 · B 注灵石/突破 · ↑↓←→ 移动 · 1–6 换系 · G/ESC 关闭',76,25);
   ctx.font=font(8,true);ctx.fillStyle='#ffd76a';ctx.textAlign='right';ctx.fillText(('灵石 ')+((g.lingshi||0)),536,25);ctx.textAlign='left';
   // ---- 视口：星空 + 星云 + 境界行 ----
   ctx.save();roundRect(TV.x,TV.y,TV.w,TV.h,6);ctx.clip();
@@ -5499,6 +5522,7 @@ function drawGfTree(g){
   ctx.font=font(6.5);
   lg.forEach((it,i)=>{const x=C.x+(i%2)*80,y=ly+Math.floor(i/2)*10;ctx.fillStyle=it[0];ctx.beginPath();ctx.arc(x+3,y-2,2.5,0,Math.PI*2);ctx.fill();ctx.fillStyle='#9a8f78';ctx.fillText(it[1],x+9,y)});
   ctx.fillStyle='#6f6654';ctx.fillText('点星换系 · 悬停预看 · 点主干展开 · F 收起',C.x,ly+26);
+  gfDrawBreakBar(g);
   ctx.restore();
 }
 function updateMeditate(g,dt){
@@ -5526,29 +5550,14 @@ function updateMeditate(g,dt){
         const mm=MISHU_BY_ID[id];
         const full=mishuFull(mm),prog=mishuProg(id);
         if(prog>=full){
-          if(mishuLearned(id,g)){
-            g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.2,text:'此秘术本局已修成',color:'#c8c0a8'});
-            beep(160,0.1,'square',0.05);
-          }else if(!mishuRealmOK(g,mm)){
-            g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.3,text:'境界不足，需 '+JINGJIE[mm.r].name+' 期',color:'#ff8888'});
-            beep(160,0.1,'square',0.05);
-          }else if(!mishuAttrOK(g,mm)){
-            const an=mm.at?GONGFA_ATTR.find(a=>a.key===mm.at).name:'';
-            g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.3,text:'需本局先修成'+an+'系功法',color:'#ff8888'});
-            beep(160,0.1,'square',0.05);
-          }else if(!mishuPreOK(g,mm)){
-            const miss=(mm.pre||[]).filter(p=>!mishuLearned(p,g)).map(p=>mishuName(p)).join('、');
-            g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.5,text:'前置未修：'+miss,color:'#ff8888'});
-            beep(160,0.1,'square',0.05);
-          }else{
-            trainMishu(g,id);
-          }
+          m.hint='此秘术已圆满，修炼请到修炼台（G 键）';m.hintT=2.4;
+          beep(160,0.1,'square',0.05);
         }else if(!mishuCanComprehend(mm)){
           const miss=mishuPreMissing(mm).map(p=>MISHU_BY_ID[p]?mishuName(p):gongfaName(p));
           m.hint=(mm.at&&!mishuAttrComprehended(mm)?('需先参悟'+mishuAttrName(id)+'功法'):('需先参悟前置：'+miss.join('、')));m.hintT=2.4;
           beep(160,0.1,'square',0.05);
         }else if(!inStoneRoom(g)){
-          m.hint='参悟秘术需回清静石室，此处只能修炼已圆满的';m.hintT=2.2;
+          m.hint='参悟秘术需回清静石室';m.hintT=2.2;
           beep(160,0.1,'square',0.05);
         }else{
           const cost=mishuWudaoCost(id);
@@ -5569,18 +5578,13 @@ function updateMeditate(g,dt){
         const full=JINGJIE[ji].full;
         const prog=meta.gongfaProgress[gfid]||0;
         if(prog>=full){
-          // 已圆满：修炼
-          if(g.gongfaLearnedRun[gfid]){
-            g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1,text:'已修炼此功法',color:'#c8c0a8'});
-            beep(160,0.1,'square',0.05);
-          }else{
-            trainGongfa(g,gfid);
-          }
+          m.hint='此功法已圆满，修炼请到修炼台（G 键）';m.hintT=2.4;
+          beep(160,0.1,'square',0.05);
         }else if(gfPrevMissing(gfid)){
           m.hint='需先参悟上一部《'+gongfaName(gfPrevMissing(gfid))+'》';m.hintT=2.4;
           beep(160,0.1,'square',0.05);
         }else if(!inStoneRoom(g)){
-          m.hint='参悟功法需回清静石室，此处只能修炼已圆满的';m.hintT=2.2;
+          m.hint='参悟功法需回清静石室';m.hintT=2.2;
           beep(160,0.1,'square',0.05);
         }else{
           // 参悟
@@ -5598,14 +5602,6 @@ function updateMeditate(g,dt){
         }
       }
     }
-    // 手动突破：按 B（功法修成 + 修为条填满才成，要渡劫的进阶转去躲雷劫）；按 F 往修为条里注灵石
-    if(keys['b']&&!g._bHeld){
-      g._bHeld=true;
-      if(tryBreak(g))meditBreakBtn=null;
-    }
-    if(keys['f']&&!g._fHeld){g._fHeld=true;meditFill(g)}
-    if(!keys['f'])g._fHeld=false;
-    if(!keys['b'])g._bHeld=false;
     // T 与全局共用 _tHeld 做边沿检测：必须松开再按才会关闭，长按不会刚打开就误关
     if((keys['t']&&!g._tHeld)||keys['escape']){keys['t']=false;keys['escape']=false;g.meditate=null;beep(400,0.06,'triangle',0.04);return}
     if(!keys['t'])g._tHeld=false;
@@ -5762,8 +5758,8 @@ function drawMeditate(g){
   ctx.font=font(8);ctx.textAlign='center';
   ctx.fillStyle=stone?'#8a8496':'#e0a060';
   ctx.fillText(stone
-    ?'清静石室 · 可参悟也可修炼 · T/ESC 关闭 · 上下选择 · 左右切页 · E 确认'
-    :'此处非石室：只能修炼已圆满的 · 参悟请回清静石室 · T/ESC 关闭',
+    ?'清静石室 · 按卷轴答题参悟 · T/ESC 关闭 · 上下选择 · 左右切页 · E 确认'
+    :'此处非石室，参悟请回清静石室 · 修炼与突破在修炼台（G 键） · T/ESC 关闭',
     VW/2,py+40);
   ctx.textAlign='left';
   // 功法 / 秘术 双标签
@@ -5801,7 +5797,7 @@ function drawMeditate(g){
       ctx.textAlign='left';
       if(prog>=full){
         ctx.fillStyle=learned?'#7fe0b0':'#ffd76a';
-        ctx.fillText(learned?'已修炼':'圆满可修炼',px+pw-110,y+17);
+        ctx.fillText(learned?'已修炼':'圆满 · 去 G 修炼',px+pw-110,y+17);
       }else if(gfPrevMissing(id)){
         ctx.fillStyle='#ff8888';
         ctx.fillText('需上一部《'+gongfaName(gfPrevMissing(id))+'》',px+pw-110,y+17);
@@ -5831,7 +5827,7 @@ function drawMeditate(g){
       else if(!mishuRealmOK(g,mm)){st='需'+JINGJIE[mm.r].name+'期';sc='#ff8888'}
       else if(!mishuAttrOK(mm)){st='需修'+(mm.at?GONGFA_ATTR.find(a=>a.key===mm.at).name:'')+'系功法';sc='#ff8888'}
       else if(!mishuPreOK(mm)){st='缺前置';sc='#ff8888'}
-      else if(prog>=full){st='圆满可修炼';sc='#ffd76a'}
+      else if(prog>=full){st='圆满 · 去 G 修炼';sc='#ffd76a'}
       else{st='参悟 '+mishuWudaoCost(id)+'/题';sc='#8fb4ff'}
       ctx.font=font(9);ctx.fillStyle=sc;ctx.textAlign='right';
       ctx.fillText(st,px+pw-30,y+17);ctx.textAlign='left';
@@ -5861,21 +5857,6 @@ function drawMeditate(g){
   }
   // 地点提示：在非石室按 E 想参悟时，面板里给一句明确的话
   if(m.hintT>0)drawTextCenter(m.hint,py+ph-66,'#ff9a8a',9,true);
-  // 修为条 + 突破按钮：先把灵石注进修为条（按 F 或点击），满了按 B 突破；要渡劫的进阶在按钮上写明
-  {
-    const bx2=VW/2-160,by2=py+ph-38,bw2=320,qual=hasBreakQual(g),full=barFull(g),cost=barCost(g),exp=barExp(g),jie=isJieBreak(g);
-    ctx.fillStyle='rgba(40,30,16,0.92)';roundRect(bx2,by2,bw2,36,5);ctx.fill();
-    ctx.strokeStyle=full&&qual?'#ffd76a':'#6a5a3a';ctx.lineWidth=1;roundRect(bx2+0.5,by2+0.5,bw2-1,35,5);ctx.stroke();
-    ctx.fillStyle='#2a2012';roundRect(bx2+10,by2+9,120,8,4);ctx.fill();
-    if(exp>0){ctx.fillStyle=full?'#ffd76a':'#c8a040';roundRect(bx2+10,by2+9,Math.max(4,120*exp/cost),8,4);ctx.fill()}
-    ctx.font=font(7.5);ctx.fillStyle='#c8c0a8';ctx.textAlign='left';
-    ctx.fillText('修为 '+exp+' / '+cost+' 灵石',bx2+138,by2+17);
-    ctx.font=font(9,true);ctx.textAlign='center';
-    ctx.fillStyle=full&&qual?'#ffe9a8':'#8a7d5e';
-    ctx.fillText(!qual?'需先修炼当前境界功法':full?('按 B '+(jie?'渡劫 → ':'突破 → ')+nextRealmLabel(g)+(jie?'（雷劫 '+JIE_ROUNDS+' 轮）':'')):'按 F 注入灵石 · 下一期 '+nextRealmLabel(g),bx2+bw2/2,by2+30);
-    ctx.textAlign='left';
-    meditBreakBtn={x:bx2,y:by2,w:bw2,h:36};
-  }
   // 答题界面：题干自动换行，选项两列两行，支持鼠标点选
   if(m.stage==='quiz'&&m.q){
     const qy=py+8,qh=ph-16;
