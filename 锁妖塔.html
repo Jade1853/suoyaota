@@ -3177,14 +3177,154 @@ function spawnGuard(g,x,y,room){
     ghost:{hp:22,spd:58,r:9,dmg:9,color:'#79c8e0'},
     talisman:{hp:30,spd:46,r:9,dmg:10,color:'#c9a24a'}
   }[t];
-  const hp=Math.round((160+45*g.floor)*mul);
+  const hp=Math.round((160+45*g.floor)*mul*1.2);   // 守将改版：血量 ×1.2，招式才来得及轮一圈
   g.enemies.push({type:t,x:x,y:y,hp:hp,hpMax:hp,spd:base.spd*0.92,r:base.r+4,dmg:base.dmg*1.35,
     atkCd:rand(1.5,3),active:false,flash:0,atkFlash:0,
     state:0,stateT:rand(0.3,0.6),dir:rand(0,Math.PI*2),color:base.color,room:room,dead:false,boss:true,guard:true,
     awake:true,warnT:0,homeX:x,homeY:y,
-    bossName:GUARD_NAMES[t]});
+    bossName:GUARD_NAMES[t],
+    pat:null,patT:0,step:0,lastPat:null,chargeHit:false,stateT:0,enraged:false});
 }
 
+// ---- 守将（非 Boss 层的小 Boss）：不再是"血厚的小怪"。每种守将两套招式，出招前有前摇，残血狂暴 ----
+const GUARD_PATTERNS={bone:['ring','summon'],fox:['charge','fan'],tree:['slam','summon'],evil:['ring','charge'],stone:['charge','slam'],ghost:['charge','ring'],talisman:['fan','zones','summon']};
+const GUARD_PATTERN_NAMES={ring:'妖气环',fan:'妖风扇',charge:'蓄力冲撞',slam:'震地',summon:'唤妖',zones:'追魂落雷'};
+const GUARD_CHARGE_SPD=520,GUARD_CHARGE_TIME=0.55,GUARD_SLAM_R=130;
+function guardNextPat(g,e){
+  const pool=GUARD_PATTERNS[e.type]||['charge','ring'];
+  let opts=pool.filter(x=>x!==e.lastPat);
+  if(!opts.length)opts=pool;
+  const pat=pick(opts);
+  e.lastPat=pat;e.pat=pat;e.patT=0;e.step=0;e.chargeHit=false;e.atkFlash=0.25;
+  g.fx.push({type:'text',x:e.x,y:e.y-e.r-26,t:0.8,text:GUARD_PATTERN_NAMES[pat],color:'#ffb070'});
+}
+function updateGuard(g,e,dt,d){
+  const p=g.player;
+  const hpr=e.hp/e.hpMax;
+  // 残血狂暴：走得更快、出招更密、弹幕多两发
+  if(!e.enraged&&hpr<0.35){
+    e.enraged=true;e.atkFlash=0.5;
+    g.fx.push({type:'ring',x:e.x,y:e.y,r:6,max:70,color:'#ff5544',t:0.5});
+    g.fx.push({type:'text',x:e.x,y:e.y-e.r-40,t:1.3,text:'狂暴',color:'#ff6644'});
+    addShake(g,0.4);beep(110,0.4,'sawtooth',0.09);
+  }
+  if(e.pat){guardRunPat(g,e,dt,d);return}
+  // 招式之间的走位：慢慢逼近，但停在 70 像素外，不靠贴脸磨血
+  const a=Math.atan2(p.y-e.y,p.x-e.x);
+  e.dir=a;
+  if(d>70)moveEnemyRect(g,e,e.x+Math.cos(a)*e.spd*(e.enraged?1.3:1)*dt,e.y+Math.sin(a)*e.spd*(e.enraged?1.3:1)*dt);
+  e.atkCd-=dt;
+  if(e.atkCd<=0)guardNextPat(g,e);
+  if(d<e.r+p.r-4)damagePlayer(g,e.dmg*dt*2,e);
+}
+function guardRunPat(g,e,dt,d){
+  const p=g.player;
+  e.patT+=dt;
+  const rage=e.enraged?1:0;
+  const end=(cd)=>{e.pat=null;e.state=0;e.atkCd=cd*(e.enraged?0.7:1)};
+  const aim=()=>Math.atan2(p.y-e.y,p.x-e.x);
+  if(e.pat==='charge'){
+    if(e.step===0){
+      // 蓄力 0.6 秒：冲锋方向还会跟着你转一点，但转不快；画面上画一条红道
+      e.dir+=bossAngDiff(aim(),e.dir)*Math.min(1,dt*3.5);
+      e.atkFlash=Math.max(e.atkFlash,0.06);
+      if(e.patT>=0.6){e.step=1;e.stateT=GUARD_CHARGE_TIME;e.chargeHit=false;e.atkFlash=0.4;beep(160,0.2,'square',0.06)}
+    }else{
+      const ox=e.x,oy=e.y;
+      moveEnemyRect(g,e,e.x+Math.cos(e.dir)*GUARD_CHARGE_SPD*dt,e.y+Math.sin(e.dir)*GUARD_CHARGE_SPD*dt);
+      if(!e.chargeHit&&d<e.r+p.r+4){e.chargeHit=true;damagePlayer(g,e.dmg*1.3,e)}
+      const moved=Math.hypot(e.x-ox,e.y-oy);
+      e.stateT-=dt;
+      if(moved<1.2||e.stateT<=0){
+        if(moved<1.2){
+          addShake(g,0.4);
+          g.fx.push({type:'ring',x:e.x,y:e.y,r:6,max:70,color:'#ffaa66',t:0.4});
+          g.fx.push({type:'text',x:e.x,y:e.y-e.r-22,t:0.9,text:'撞墙 · 破绽',color:'#ffe0a0'});
+          beep(80,0.25,'square',0.08);
+        }
+        end(moved<1.2?1.0:0.6);
+      }
+    }
+  }else if(e.pat==='ring'){
+    if(e.step===0&&e.patT>=0.45){
+      e.step=1;
+      const n=10+2*rage;
+      for(let i=0;i<n;i++)bossShoot(g,e,i/n*Math.PI*2+e.dir,120,5,0.55,'#cc66aa',3.8);
+      g.fx.push({type:'ring',x:e.x,y:e.y,r:8,max:56,color:'#cc66aa',t:0.35});
+      beep(520,0.12,'triangle',0.05);
+    }
+    if(e.patT>=0.9)end(rand(1.0,1.4));
+  }else if(e.pat==='fan'){
+    const times=[0.4,0.62,0.84];
+    while(e.step<times.length&&e.patT>=times[e.step]){
+      const base=aim(),cnt=2+rage;
+      for(let i=-cnt;i<=cnt;i++)bossShoot(g,e,base+i*0.17,175,4.5,0.5,'#ff9955',3.4);
+      e.step++;e.atkFlash=0.25;beep(600,0.06,'square',0.04);
+    }
+    if(e.patT>=1.1)end(rand(0.9,1.3));
+  }else if(e.pat==='slam'){
+    if(e.step===0){
+      e.atkFlash=Math.max(e.atkFlash,0.06);
+      if(e.patT>=0.6){
+        e.step=1;
+        if(d<GUARD_SLAM_R+p.r)damagePlayer(g,e.dmg*1.2,e);
+        addShake(g,0.55);
+        g.fx.push({type:'ring',x:e.x,y:e.y,r:20,max:GUARD_SLAM_R,color:'#ffcc77',t:0.35});
+        const n=6+2*rage;
+        for(let i=0;i<n;i++)bossShoot(g,e,i/n*Math.PI*2+0.3,105,4.5,0.45,'#c8b48c',2.6);
+        beep(70,0.3,'square',0.1);
+      }
+    }
+    if(e.patT>=1.2)end(rand(1.1,1.5));
+  }else if(e.pat==='summon'){
+    if(e.step===0&&e.patT>=0.5){
+      e.step=1;
+      const others=g.enemies.filter(o=>!o.dead&&o!==e&&o.room===e.room).length;
+      const n=Math.min(2,Math.max(0,5-others));
+      const mobs=mobPool(g.floor).filter(t=>t!=='stone');
+      for(let i=0;i<n;i++){
+        const spot=freeSpot(g,e.room,36)||{x:e.x+rand(-40,40),y:e.y+rand(-40,40)};
+        spawnEnemy(g,pick(mobs),spot.x,spot.y,1+0.45*(g.week-1),e.room);
+        const m=g.enemies[g.enemies.length-1];
+        m.active=true;m.awake=true;m.warnT=0;
+        g.fx.push({type:'ring',x:m.x,y:m.y,r:2,max:30,color:'#aa66dd',t:0.4});
+      }
+      if(n>0)beep(240,0.25,'triangle',0.06);
+    }
+    if(e.patT>=1.0)end(rand(0.9,1.2));
+  }else if(e.pat==='zones'){
+    const times=[0.2,0.5,0.8];
+    while(e.step<times.length&&e.patT>=times[e.step]){
+      addZone(g,{x:p.x+rand(-14,14),y:p.y+rand(-14,14),r:38,delay:0.9,dmg:e.dmg*0.9,color:'#ffd36a'});
+      e.step++;e.atkFlash=0.2;beep(540,0.08,'sine',0.04);
+    }
+    if(e.patT>=1.3)end(rand(1.0,1.4));
+  }else{
+    end(0.8);
+  }
+}
+// 守将出招前摇画在脚下：冲撞画一条红道，震地画一圈红地
+function drawGuardWarn(e){
+  if(!e.guard||!e.pat)return;
+  if(e.pat==='charge'&&e.step===0){
+    const len=GUARD_CHARGE_SPD*GUARD_CHARGE_TIME;
+    ctx.save();
+    ctx.translate(e.x+rand(-1.5,1.5),e.y+rand(-1.5,1.5));
+    ctx.strokeStyle='rgba(255,80,60,0.35)';ctx.lineWidth=e.r*2;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(e.dir)*len,Math.sin(e.dir)*len);ctx.stroke();
+    ctx.strokeStyle='rgba(255,220,180,0.85)';ctx.lineWidth=1;ctx.setLineDash([6,5]);
+    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(e.dir)*len,Math.sin(e.dir)*len);ctx.stroke();
+    ctx.restore();
+  }else if(e.pat==='slam'&&e.step===0){
+    const k=clamp(e.patT/0.6,0,1);
+    ctx.save();
+    ctx.fillStyle='rgba(255,80,50,'+(0.10+0.16*k)+')';
+    ctx.strokeStyle='rgba(255,140,90,'+(0.5+0.4*Math.sin(performance.now()/60))+')';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(e.x,e.y,GUARD_SLAM_R,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.arc(e.x,e.y,GUARD_SLAM_R*k,0,Math.PI*2);ctx.stroke();
+    ctx.restore();
+  }
+}
 function inAreas(g,x,y){
   for(const a of g.areas){
     if(x>=a.x&&x<=a.x+a.w&&y>=a.y&&y<=a.y+a.h)return true;
@@ -6414,7 +6554,9 @@ function updateRun(g,dt){
       if(e.warnT>0)continue;
       e.warnT=0;
     }
-    if(e.type==='bone'){
+    // 守将：走招式系统（见 updateGuard），不再按小怪的走法
+    if(e.guard){updateGuard(g,e,dt,d)}
+    else if(e.type==='bone'){
       const a=Math.atan2(tg.y-e.y,tg.x-e.x);
       moveEnemyRect(g,e,e.x+Math.cos(a)*e.spd*dt,e.y+Math.sin(a)*e.spd*dt);
       if(d<e.r+p.r+2){damagePlayer(g,e.dmg*dt*2,e);e.atkFlash=Math.max(e.atkFlash,0.15)}
@@ -10197,6 +10339,7 @@ function drawDecoys(g){
   }
 }
 function drawEnemyStatus(g,e){
+  drawGuardWarn(e);
   if(est(e,'freeze')>0){
     ctx.save();ctx.globalAlpha=0.35;
     ctx.fillStyle='#bfeaff';
