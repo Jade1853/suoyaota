@@ -8702,7 +8702,23 @@ function renderRun(g){
   }
   ctx.translate(-g.camX+shakeX,-g.camY+shakeY);
   // 视口裁剪：一屏只显示当前一间房，绘制时跳过屏幕外的房间/障碍/敌人，避免深层房间多时整图重绘造成卡顿
-  const inView=(x,y,w,h)=>x<g.camX+VW+24&&x+w>g.camX-24&&y<g.camY+VH+24&&y+h>g.camY-24;
+  // L 形房的包围盒里有没被本房占住的格子：那是塔内的黑，不能从缺口里看见隔壁房间（比如拐角外的货栈）
+  const holes=[];
+  {
+    const crm=g.curRoom;
+    if(crm&&crm.cells&&crm.cells.length>1){
+      const own=new Set(crm.cells.map(c=>c.x+','+c.y));
+      const nx=Math.round((crm.w+WALL*2)/CELL_W),ny=Math.round((crm.h+WALL*2)/CELL_H);
+      for(let cy=crm.gy;cy<crm.gy+ny;cy++)for(let cx=crm.gx;cx<crm.gx+nx;cx++){
+        if(own.has(cx+','+cy))continue;
+        holes.push({x:cx*CELL_W,y:cy*CELL_H,w:CELL_W,h:CELL_H});
+      }
+    }
+  }
+  g._holes=holes;
+  // 整个落在缺口格里的东西（隔壁房的地砖、墙、货、敌人、弹幕）一律不画
+  const inHole=(x,y,w,h)=>{for(const c of holes){if(x>=c.x&&x+w<=c.x+c.w&&y>=c.y&&y+h<=c.y+c.h)return true}return false};
+  const inView=(x,y,w,h)=>!inHole(x,y,w,h)&&x<g.camX+VW+24&&x+w>g.camX-24&&y<g.camY+VH+24&&y+h>g.camY-24;
 
   // 房间之外是塔内的黑：房间像掏出来的一间石室，而不是贴在纸上的方块
   ctx.fillStyle='#12100d';
@@ -8786,6 +8802,8 @@ function renderRun(g){
     }
   }
 
+  // 缺口格先用塔内的黑盖一遍：门洞矩形、装饰光晕这类东西有一角会伸进缺口，光靠剔除不够干净
+  if(holes.length){ctx.fillStyle='#12100d';for(const c of holes)ctx.fillRect(c.x,c.y,c.w,c.h)}
   // 楼段氛围压在所有地砖、装饰、门与障碍之上；后面的楼梯/宝箱/弹幕/敌人/玩家保持清晰
   ctx.drawImage(stageVignette(g.floor),g.camX,g.camY,VW,VH);
   drawStageMotes(g);
@@ -9762,6 +9780,11 @@ function fieldRoomGlow(w,h){
   return c;
 }
 
+// 点是否落在当前房（L 形）的缺口格里；这些格子要盖成塔内的黑，火苗草叶都不能画进去
+function holeHas(g,x,y){
+  for(const c of (g._holes||[])){if(x>=c.x&&x<c.x+c.w&&y>=c.y&&y<c.y+c.h)return true}
+  return false;
+}
 function drawFields(g){
   if(!g.fields||!g.fields.length)return;
   for(const f of g.fields){
@@ -9779,6 +9802,7 @@ function drawFields(g){
           const h2=fr(Math.sin(gx*39.346+gy*11.135)*24634.6345);
           const px=gx+h1*step*0.92,py=gy+h2*step*0.92;
           if(dist({x:px,y:py},f)>f.r*0.93)continue;
+          if(holeHas(g,px,py))continue;
           const spr=sprites[(h1*sprites.length)|0];
           const sway=Math.sin(tt+h1*6.28)*1.4;
           ctx.globalAlpha=(0.7+0.22*h2)*fade;
@@ -9822,6 +9846,7 @@ function drawFields(g){
         const h2=fr(Math.sin(i*39.346+3.1)*24634.6345);
         const sx=clamp(Math.round(f.x+(h1-0.5)*f.r*1.8),bx0,bx1-10);
         const sy=clamp(Math.round(f.y+(h2-0.5)*f.r*1.8),by0,by1-6);
+        if(holeHas(g,sx+3,sy+2))continue;
         ctx.fillRect(sx,sy,5+Math.round(h1*7),4+Math.round(h2*5));
       }
       // 抖动网格：26 像素一格。火苗形状预渲染成 12 张小图（4 种高矮 × 3 帧），
@@ -9836,6 +9861,7 @@ function drawFields(g){
           if(h2<0.05)continue;
           const px=gx+h1*step*0.9,py=gy+h2*step*0.9;
           if(dist({x:px,y:py},f)>f.r*0.94)continue;
+          if(holeHas(g,px,py))continue;
           const ph=t*6+h1*6.28;
           // 形状跟格子走（不随帧变），帧随时间换：高矮错落 + 火苗跳动
           const shape=(h1*4)|0;
