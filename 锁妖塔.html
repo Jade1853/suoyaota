@@ -1047,25 +1047,37 @@ let curSlot=-1;       // 当前档案指针
 const SAVE_KEY='suoyata_save_v1';        // 旧版全局 meta（仅迁移用）
 const PROFILE_KEY='suoyata_profiles_v1'; // 新：档案数组
 const ACTIVE_KEY='suoyata_active_v1';    // 新：当前档案指针
-// 轮回殿·淬体树：四条主干（就是旧的四项，各 10 级封顶）各往上长两片叶子。
+// 轮回殿·淬体树：五条主干（旧四项 + 聚宝）各往上长两片叶子。
 // 叶子要主干先淬到 3 级，上叶还要下叶 1 级；价格 round(base × 1.35^级)。效果都在局内生效、永久保留。
+// 淬体加成按「当前境界」取百分比：炼气期最足，到渡劫线性递减到 HALL_TAPER 比例（见 hallVal）；
+// 灵石类（flat:true）不随境界变，因为灵石的价值不随境界变。pct = 炼气期每一级的量。
+const hallR1=v=>Math.round(v*10)/10,hallR2=v=>Math.round(v*100)/100;
 const HALL_TREE=[
-  {id:'hp',       name:'炼体',desc:'气血 +6',        base:30,max:10,pre:{},                 trunk:0,row:0},
-  {id:'hp_armor', name:'厚甲',desc:'受伤 -2%',       base:60,max:5, pre:{hp:3},             trunk:0,row:1},
-  {id:'hp_regen', name:'归元',desc:'每层回血 10',    base:80,max:5, pre:{hp:3,hp_armor:1},  trunk:0,row:2},
-  {id:'atk',      name:'炼气',desc:'攻击 +3%',       base:40,max:10,pre:{},                 trunk:1,row:0},
-  {id:'atk_boss', name:'破势',desc:'对妖王 +4%',     base:60,max:5, pre:{atk:3},            trunk:1,row:1},
-  {id:'atk_lingshi',name:'蓄灵',desc:'开局灵石 +30', base:80,max:5, pre:{atk:3,atk_boss:1}, trunk:1,row:2},
-  {id:'spd',      name:'身法',desc:'移速 +2.5',      base:35,max:10,pre:{},                 trunk:2,row:0},
-  {id:'spd_dash', name:'轻身',desc:'瞬身冷却 -0.15s',base:60,max:5, pre:{spd:3},            trunk:2,row:1},
-  {id:'spd_chest',name:'寻宝',desc:'箱子灵石 +20%',  base:80,max:5, pre:{spd:3,spd_dash:1}, trunk:2,row:2},
-  {id:'rate',     name:'灵力',desc:'射速 +2.5%',     base:45,max:10,pre:{},                 trunk:3,row:0},
-  {id:'rate_wd',  name:'凝神',desc:'悟道值 +5%',     base:60,max:5, pre:{rate:3},           trunk:3,row:1},
-  {id:'rate_jade',name:'聚魂',desc:'魂玉 +5%',       base:80,max:5, pre:{rate:3,rate_wd:1}, trunk:3,row:2},
+  {id:'hp',       name:'炼体',desc:'气血 +3%/级',    pct:3,   fmt:v=>'气血 +'+hallR1(v)+'%',   base:30,max:10,pre:{},                 trunk:0,row:0},
+  {id:'hp_armor', name:'厚甲',desc:'受伤 -2%/级',      pct:2,   fmt:v=>'受伤 -'+hallR1(v)+'%',   base:60,max:5, pre:{hp:3},             trunk:0,row:1},
+  {id:'hp_regen', name:'归元',desc:'每层回 +4%血',  pct:4,   fmt:v=>'每层回 '+hallR1(v)+'% 血',base:80,max:5, pre:{hp:3,hp_armor:1},  trunk:0,row:2},
+  {id:'atk',      name:'炼气',desc:'攻击 +3%/级',    pct:3,   fmt:v=>'攻击 +'+hallR1(v)+'%',   base:40,max:10,pre:{},                 trunk:1,row:0},
+  {id:'atk_boss', name:'破势',desc:'对妖王 +4%/级',    pct:4,   fmt:v=>'对妖王 +'+hallR1(v)+'%', base:60,max:5, pre:{atk:3},            trunk:1,row:1},
+  {id:'atk_lingshi',name:'蓄灵',desc:'开局 +30 灵石',pct:30,flat:true,fmt:v=>'开局灵石 +'+Math.round(v),base:80,max:5,pre:{atk:3,atk_boss:1},trunk:1,row:2},
+  {id:'spd',      name:'身法',desc:'移速 +1.5%/级',      pct:1.5, fmt:v=>'移速 +'+hallR1(v)+'%',   base:35,max:10,pre:{},                 trunk:2,row:0},
+  {id:'spd_dash', name:'轻身',desc:'瞬身冷却 -0.15s',pct:0.15,fmt:v=>'瞬身冷却 -'+hallR2(v)+'s',base:60,max:5, pre:{spd:3},            trunk:2,row:1},
+  {id:'spd_chest',name:'寻宝',desc:'箱子 +20%',pct:20,flat:true,fmt:v=>'箱子灵石 +'+hallR1(v)+'%',base:80,max:5,pre:{spd:3,spd_dash:1},trunk:2,row:2},
+  {id:'rate',     name:'灵力',desc:'射速 +2.5%/级',    pct:2.5, fmt:v=>'射速 +'+hallR1(v)+'%',   base:45,max:10,pre:{},                 trunk:3,row:0},
+  {id:'rate_wd',  name:'凝神',desc:'悟道 +5%/级',    pct:5,   fmt:v=>'悟道值 +'+hallR1(v)+'%', base:60,max:5, pre:{rate:3},           trunk:3,row:1},
+  {id:'rate_jade',name:'聚魂',desc:'魂玉 +5%/级',      pct:5,   fmt:v=>'魂玉 +'+hallR1(v)+'%',   base:80,max:5, pre:{rate:3,rate_wd:1}, trunk:3,row:2},
+  {id:'ls_drop',  name:'聚宝',desc:'灵石掉落 +6%/级',    pct:6,   fmt:v=>'灵石掉落 +'+hallR1(v)+'%',base:50,max:5, pre:{},                 trunk:4,row:0},
 ];
-const HALL_COLORS=['#ff8080','#ffd070','#8fe0b0','#8fc8ff'];
+const HALL_COLORS=['#ff8080','#ffd070','#8fe0b0','#8fc8ff','#e0a0ff'];
 const HALL_BY_ID={};HALL_TREE.forEach(n=>HALL_BY_ID[n.id]=n);
 function hallLv(id){return (meta.hall&&meta.hall.nodes&&typeof meta.hall.nodes[id]==='number')?meta.hall.nodes[id]:0}
+// 某一项在第 r 个境界（0=炼气 … 7=渡劫）每一级给多少；灵石类不看境界
+const HALL_TAPER=1/3;
+function hallVal(id,r){
+  const n=HALL_BY_ID[id];if(!n||!n.pct)return 0;
+  if(n.flat||typeof r!=='number'||!(r>=0))r=0;else r=clamp(Math.floor(r),0,JINGJIE.length-1);
+  return n.pct*(n.flat?1:(1-HALL_TAPER*r/(JINGJIE.length-1)));
+}
+function hallMul(id,r){return 1+hallLv(id)*hallVal(id,r)/100}
 function hallPrice(n){return Math.round(n.base*Math.pow(1.35,hallLv(n.id)))}
 function hallPreText(n){return Object.keys(n.pre).map(k=>HALL_BY_ID[k].name+' '+hallLv(k)+'/'+n.pre[k]).join('、')}
 function hallPreShort(n){return Object.keys(n.pre).map(k=>HALL_BY_ID[k].name+n.pre[k]).join('·')}
@@ -2215,12 +2227,12 @@ function newRun(){
   const realm=0,phase=0; // 境界只属于这一局：新局一律从炼气前期起
   const step=realm+phase/3;
   const realmAtk=Math.pow(1.2,step),realmHp=Math.pow(1.25,step),realmSpd=Math.pow(1.08,step),realmRate=Math.pow(1.1,step),realmRange=Math.pow(1.06,step);
-  const hpMax=Math.round((100+hallLv('hp')*6)*realmHp);
+  const hpMax=Math.round(100*realmHp); // 淬体加成不在这里，见 recalcPassives
   const g={
     week:w,floor:1,kills:0,time:0,camX:0,camY:0,
-    player:{x:0,y:0,r:6,hpMax:hpMax,hp:hpMax,items:Array.from({length:ITEM_SLOTS},()=>null),selItem:0,spd:(130+hallLv('spd')*2.5)*realmSpd,
-      atk:12*(1+hallLv('atk')*0.03)*realmAtk,
-      rate:2*(1+hallLv('rate')*0.025)*realmRate,
+    player:{x:0,y:0,r:6,hpMax:hpMax,hp:hpMax,items:Array.from({length:ITEM_SLOTS},()=>null),selItem:0,spd:130*realmSpd,
+      atk:12*realmAtk,
+      rate:2*realmRate,
       range:BASE_RANGE*realmRange,rangeBoost:0,
       fireCd:0,dashCd:0,dashT:0,dashDx:0,dashDy:0,face:1,dir:'down',inv:0,flash:0,atkFlash:0,castT:0},
     buffs:{atk:0,spd:0,rate:0},
@@ -3471,13 +3483,14 @@ function recalcPassives(g){
   const p=g&&g.player;if(!p||!p.mkBase)return;
   const on=!p.mpLow,k=on?1:0;
   const b=p.mkBase,m=p.mkMul,gf=p.mkGF;
-  p.atk=b.atk*(1+m.atk*k);
-  p.spd=b.spd*(1+m.spd*k);
-  p.rate=b.rate*(1+m.rate*k);
+  const hr=(g&&typeof g.realm==='number')?g.realm:0; // 轮回殿淬体：按当前境界取百分比，炼气最足、渡劫最少
+  p.atk=b.atk*(1+m.atk*k)*hallMul('atk',hr);
+  p.spd=b.spd*(1+m.spd*k)*hallMul('spd',hr);
+  p.rate=b.rate*(1+m.rate*k)*hallMul('rate',hr);
   p.range=b.range*(1+m.range*k);
   p.rangeBoost=m.range*k;
   p.dashCdMax=Math.max(0.6,b.dashCd*(1+(m.dashCd-1)*k));
-  const hpMul=1+m.hp*k;
+  const hpMul=(1+m.hp*k)*hallMul('hp',hr);
   const newMax=Math.round(b.hpMax*hpMul);
   if(newMax!==p.hpMax){p.hpMax=newMax;p.hp=Math.min(p.hp,p.hpMax)}
   const f=ensureGflags(p);
@@ -4184,7 +4197,7 @@ function tryDash(g,dt){
   const l=Math.hypot(dx,dy);
   p.dashDx=dx/l;p.dashDy=dy/l;
   if(Math.abs(dx)>=Math.abs(dy))p.dir=dx<0?'left':'right';else p.dir=dy<0?'up':'down';
-  p.dashT=0.16;p.dashCd=Math.max(0.6,(p.dashCdMax||2.2)-hallLv('spd_dash')*0.15);p.inv=Math.max(p.inv,0.25+(p.dashInvBonus||0));
+  p.dashT=0.16;p.dashCd=Math.max(0.6,(p.dashCdMax||2.2)-hallLv('spd_dash')*hallVal('spd_dash',g.realm));p.inv=Math.max(p.inv,0.25+(p.dashInvBonus||0));
   // 流转：瞬身后短时间射速提升
   if(hasM(p,'liuzhuan'))addPBuf(p,'ratemul',1.5,0.30*mishuK(g));
   beep(660,0.15,'triangle',0.06);
@@ -4220,7 +4233,7 @@ function damagePlayer(g,d,src){
   // 土属性功法 + 秘术减伤
   if(p.gflags&&p.gflags.reduce){d*=(1-p.gflags.reduce)}
   // 轮回殿·厚甲：永久减伤
-  if(hallLv('hp_armor'))d*=(1-hallLv('hp_armor')*0.02)
+  if(hallLv('hp_armor'))d*=(1-hallLv('hp_armor')*hallVal('hp_armor',g.realm)/100)
   if(pBuf(p,'reduce')>0){d*=(1-clamp(pBufV(p,'reduce'),0,0.85))}
   // 火盾：被近身攻击时反烧对方
   if(pBuf(p,'huodun')>0&&src&&!src.dead){
@@ -4327,7 +4340,7 @@ function damageEnemy(g,e,d,opt){
   // 蚀骨咒、咒杀：受击加成
   let dealt=d*enemyDmgTaken(e);
   // 轮回殿·破势：对妖王的伤害
-  if(e.boss&&hallLv('atk_boss'))dealt*=1+hallLv('atk_boss')*0.04;
+  if(e.boss&&hallLv('atk_boss'))dealt*=hallMul('atk_boss',g.realm);
   e.hp-=dealt;
   const lethal=e.hp<=0&&!e.dead;
   e.flash=dot?0.045:HIT_FLASH_T;
@@ -4388,8 +4401,8 @@ function killEnemy(g,e){
       endRun(g,false);return;
     }
   }
-  let jade=Math.round((randi(1,3)+Math.floor(wk*0.7))*(1+hallLv('rate_jade')*0.05)); // 聚魂
-  let wd=Math.round((randi(2,5)+Math.floor(wk*0.9))*(1+hallLv('rate_wd')*0.05)); // 凝神
+  let jade=Math.round((randi(1,3)+Math.floor(wk*0.7))*hallMul('rate_jade',g.realm)); // 聚魂
+  let wd=Math.round((randi(2,5)+Math.floor(wk*0.9))*hallMul('rate_wd',g.realm)); // 凝神
   if(e.boss){
     if(e.type==='boss'){jade+=90+wk*30;wd+=50+wk*15}
     else{jade+=35+wk*12;wd+=20+wk*8}
@@ -4399,6 +4412,7 @@ function killEnemy(g,e){
   g.pickups.push({type:'jade',x:e.x,y:e.y,vx:rand(-60,60),vy:rand(-60,60),t:12});
   let ls=randi(1,2)+Math.floor(wk*0.5);
   if(e.boss){if(e.type==='boss')ls=randi(25,40);else ls=randi(8,16)}
+  ls=Math.max(1,Math.round(ls*hallMul('ls_drop',g.realm))); // 轮回殿·聚宝：灵石掉落率
   g.pickups.push({type:'lingshi',amount:ls,x:e.x+rand(-16,16),y:e.y+rand(-16,16),vx:rand(-60,60),vy:rand(-60,60),t:14});
   if(Math.random()<0.55||e.boss)g.pickups.push({type:'wudao',x:e.x+rand(-10,10),y:e.y+rand(-10,10),vx:rand(-60,60),vy:rand(-60,60),t:12});
   // 守将与大妖王必爆一部功法卷轴：境界与属性全随机
@@ -4540,7 +4554,7 @@ function fuluName(it){
 function chestLoot(g,x,y){
   const drop=(o)=>g.pickups.push(Object.assign({vx:rand(-48,48),vy:rand(-34,34),t:24},o));
   // 一、必得：一小堆灵石
-  const chestMul=1+hallLv('spd_chest')*0.2; // 轮回殿·寻宝
+  const chestMul=hallMul('spd_chest',g.realm); // 轮回殿·寻宝
   drop({type:'lingshi',amount:Math.round(randi(6,12)*chestMul),x:x+rand(-18,18),y:y+rand(-8,8)});
   // 二、主掉落四选一
   const br=pickWeighted(CHEST_BRANCH).id;
@@ -6890,7 +6904,7 @@ function updateRun(g,dt){
         g._eHeld=true;
         g.floor++;
         // 轮回殿·归元：每上一层回血
-        if(hallLv('hp_regen'))p.hp=Math.min(p.hpMax,p.hp+hallLv('hp_regen')*10);
+        if(hallLv('hp_regen'))p.hp=Math.min(p.hpMax,p.hp+Math.round(p.hpMax*hallLv('hp_regen')*hallVal('hp_regen',g.realm)/100));
         // 局内成长：每下一层玩家射速 +12.6%（数值方案C，与怪物层增同斜率）
         p.rate*=1.126;
         // 涅槃：每层限一次，换层重置
@@ -7229,7 +7243,7 @@ function updateHall(dt){
   const at=(tr,row)=>HALL_TREE.find(n=>n.trunk===tr&&n.row===row)||cur;
   let moved=false;
   if(keys['arrowleft']||keys['a']){hallSel=at(Math.max(0,cur.trunk-1),cur.row).id;keys['arrowleft']=false;keys['a']=false;moved=true}
-  if(keys['arrowright']||keys['d']){hallSel=at(Math.min(3,cur.trunk+1),cur.row).id;keys['arrowright']=false;keys['d']=false;moved=true}
+  if(keys['arrowright']||keys['d']){hallSel=at(Math.min(HALL_COLORS.length-1,cur.trunk+1),cur.row).id;keys['arrowright']=false;keys['d']=false;moved=true}
   if(keys['arrowup']||keys['w']){if(cur.row<2)hallSel=at(cur.trunk,cur.row+1).id;keys['arrowup']=false;keys['w']=false;moved=true}
   if(keys['arrowdown']||keys['s']){if(cur.row>0)hallSel=at(cur.trunk,cur.row-1).id;keys['arrowdown']=false;keys['s']=false;moved=true}
   if(moved)beep(520,0.04,'triangle',0.02);
@@ -7857,14 +7871,14 @@ function renderHall(){
   rows.slice(0,3).forEach((ln,i)=>ctx.fillText(ln,bx+18,by2+14+i*12));
   ctx.textAlign='left';
 
-  // 右侧：淬体树。四列 = 四条主干，主干在下、叶子往上长；连线在节点之间，亮的表示已淬过
+  // 右侧：淬体树。五列 = 五条主干，主干在下、叶子往上长；连线在节点之间，亮的表示已淬过
   const shopX=180,shopW=VW-shopX-18;
   ctx.fillStyle='#8a8098';ctx.font=font(9);ctx.textAlign='center';
-  ctx.fillText(hallMsgT>0?hallMsg:'以魂玉淬体，永久生效 · 叶子要主干先淬到 3 级',shopX+shopW/2,118);
-  if(hallMsgT>0){ctx.fillStyle='rgba(20,18,32,0.85)';const mw=ctx.measureText(hallMsg).width+12;roundRect(shopX+shopW/2-mw/2,109,mw,13,3);ctx.fill();ctx.fillStyle=hallMsg.indexOf('不足')>=0||hallMsg.indexOf('先淬')>=0?'#e8a0a0':'#ffe9a8';ctx.fillText(hallMsg,shopX+shopW/2,118)}
+  ctx.fillText(hallMsgT>0?hallMsg:'以魂玉淬体，永久生效 · 叶子要主干先淬到 3 级',shopX+shopW/2,106);
+  if(hallMsgT>0){ctx.fillStyle='rgba(20,18,32,0.85)';const mw=ctx.measureText(hallMsg).width+12;roundRect(shopX+shopW/2-mw/2,97,mw,13,3);ctx.fill();ctx.fillStyle=hallMsg.indexOf('不足')>=0||hallMsg.indexOf('先淬')>=0?'#e8a0a0':'#ffe9a8';ctx.fillText(hallMsg,shopX+shopW/2,106)}
   ctx.textAlign='left';
-  const colGap=6,colW=(shopW-colGap*3)/4,nodeH=30;
-  const rowY=[216,172,128];
+  const colGap=6,colW=(shopW-colGap*4)/5,nodeH=30;
+  const rowY=[190,154,118];
   hallBtns=[];
   HALL_TREE.forEach(n=>{
     const x=shopX+n.trunk*(colW+colGap),y=rowY[n.row];
@@ -7893,6 +7907,22 @@ function renderHall(){
     hallBtns.push({x,y,w:colW,h:nodeH,id:n.id});
   });
 
+  // 选中节点下方：各境界每一级的加成 + 当前等级合计（淬体加成随境界递减）
+  {
+    const n=HALL_BY_ID[hallSel]||HALL_TREE[0],lv=hallLv(n.id),dy=VH-88,dh=38;
+    ctx.fillStyle='rgba(30,27,42,0.85)';roundRect(shopX,dy,shopW,dh,5);ctx.fill();
+    ctx.strokeStyle='rgba(200,168,96,0.4)';ctx.lineWidth=1;roundRect(shopX+0.5,dy+0.5,shopW-1,dh-1,5);ctx.stroke();
+    ctx.fillStyle=HALL_COLORS[n.trunk];ctx.font=font(9,true);ctx.textAlign='left';
+    ctx.fillText(n.name+' · 当前 '+lv+'/'+n.max+' 级'+(lv<n.max?(' · 下一级 '+hallPrice(n)+' 魂玉'):' · 已圆满')+' · 合计 '+n.fmt(hallVal(n.id,0)*lv)+(n.flat?'':' / 渡劫 '+n.fmt(hallVal(n.id,JINGJIE.length-1)*lv)),shopX+8,dy+12);
+    ctx.fillStyle='#8a8298';ctx.font=font(8);
+    if(n.flat){ctx.fillText('灵石类加成不随境界变化 · '+n.desc,shopX+8,dy+24)}
+    else{
+      const rl=a=>'每一级：'+a.map(r=>JINGJIE[r].name+' '+n.fmt(hallVal(n.id,r))).join(' · ');
+      ctx.fillText(rl([0,1,2,3]),shopX+8,dy+23);
+      ctx.fillText(rl([4,5,6,7]).slice(4),shopX+8+ctx.measureText('每一级：').width,dy+34);
+    }
+    ctx.textAlign='left';
+  }
   btnHallBack={x:14,y:12,w:68,h:22};
   drawButton(btnHallBack,'返 回');
   const by=VH-30;
