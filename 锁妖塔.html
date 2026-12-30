@@ -1202,7 +1202,7 @@ function serializeRun(g){
     curRoom:roomIdx.has(g.curRoom)?roomIdx.get(g.curRoom):null,
     lockedRoom:roomIdx.has(g.lockedRoom)?roomIdx.get(g.lockedRoom):null,
     lingshi:g.lingshi,wudaoGain:g.wudaoGain,jadeGain:g.jadeGain,
-    realm:g.realm,phase:g.phase||0,gongfaInv:JSON.parse(JSON.stringify(g.gongfaInv||[])),
+    realm:g.realm,phase:g.phase||0,phaseExp:g.phaseExp||0,gongfaInv:JSON.parse(JSON.stringify(g.gongfaInv||[])),
     gongfaLearnedRun:JSON.parse(JSON.stringify(g.gongfaLearnedRun||{})),
     mishuLearnedRun:JSON.parse(JSON.stringify(g.mishuLearnedRun||{})),
     mishuInv:JSON.parse(JSON.stringify(g.mishuInv||[])),
@@ -1220,7 +1220,7 @@ function deserializeRun(d){
     fx:[],zones:[],rooms:[],areas:[],doors:[],stairs:d.stairs||null,bossGate:d.bossGate||null,
     curRoom:null,lockedRoom:null,
     lingshi:d.lingshi||0,wudaoGain:d.wudaoGain||0,jadeGain:d.jadeGain||0,
-    realm:d.realm||0,phase:d.phase||0,gongfaInv:d.gongfaInv||[],gongfaLearnedRun:d.gongfaLearnedRun||{},mishuLearnedRun:d.mishuLearnedRun||{},
+    realm:d.realm||0,phase:d.phase||0,phaseExp:d.phaseExp||0,gongfaInv:d.gongfaInv||[],gongfaLearnedRun:d.gongfaLearnedRun||{},mishuLearnedRun:d.mishuLearnedRun||{},
     mishuInv:d.mishuInv||[],mishuCd:d.mishuCd||{},fajue:null,
     lizhi:d.lizhi===undefined?LIZHI_MAX:d.lizhi,lizhiActive:!!d.lizhiActive,
     meditate:d.meditate||null,bossIntro:d.bossIntro||null,fireBurns:[]
@@ -1827,7 +1827,7 @@ canvas.addEventListener('mousedown',e=>{
         for(const b of meditTabBtns){
           if(hitBtn(b)){if(m.tab!==b.tab){m.tab=b.tab;m.sel=0;beep(560,0.05,'triangle',0.04)}return}
         }
-        if(meditBreakBtn&&hitBtn(meditBreakBtn)&&hasBreakQual(game)){breakRealm(game);meditBreakBtn=null}
+        if(meditBreakBtn&&hitBtn(meditBreakBtn)){if(barFull(game)&&hasBreakQual(game)){tryBreak(game);meditBreakBtn=null}else meditFill(game)}
       }
       return;
     }
@@ -1951,7 +1951,7 @@ const GUIDE_DEFS={
   move:{key:'WASD',text:'移动角色，离开出生小屋（方向键同样可用）'},
   aim:{key:'鼠标',text:'瞄准妖物，按住左键连发飞剑'},
   dash:{key:'空格',text:'瞬身闪避，约 2 秒冷却'},
-  meditate:{key:'T',text:'脱战按 T 打坐参悟：答题攒进度，修成功法才能突破'},
+  meditate:{key:'T',text:'脱战按 T 打坐参悟：答题攒进度，修成功法后按 F 注灵石填修为、满了按 B 突破'},
   mishu_cast:{key:'Tab',text:'在 T 参悟中修成主动秘术，再按 Tab 开法诀盘，点卡片或数字键 1~6 施放'},
   pill:{key:'R',text:'按 R 服气血丹，回 20 气血；滚轮或点击道具栏切换选中格'},
   qingxin:{key:'R',text:'按 R 服清心丹：邪修时回理智，平常回 10 气血'},
@@ -4759,15 +4759,178 @@ function hasBreakQual(g){
 }
 // 突破一期：前→中→后→大圆满每期只涨一点点，四期合起来正好抵一次大境界晋升；
 // 大圆满再突破才换大境界，涨幅按一次完整晋升算；每次突破都要花灵石
+// 修为条：每个小境界先在打坐面板里花灵石把修为填满（g.phaseExp 0..breakCost），填满才能按 B 突破，突破本身不再收钱
+function barCost(g){return breakCost(g)}
+function barExp(g){return clamp(g.phaseExp||0,0,barCost(g))}
+function barFull(g){return barExp(g)>=barCost(g)}
+// 往修为条里注入灵石：一次把能注的都注进去（最多填满），返回实际花掉的数量
+function fillBar(g){const need=barCost(g)-barExp(g);const put=Math.min(need,g.lingshi||0);if(put<=0)return 0;g.phaseExp=barExp(g)+put;g.lingshi-=put;return put}
+// 渡劫失败要赔的灵石：这条修为的三分之一（取整到 10，至少 10）
+function jieFailCost(g){return Math.max(10,Math.round(barCost(g)/3/10)*10)}
+// 这次按 B 是不是渡劫：化神→合体、合体→大乘、大乘→渡劫 三次进阶要躲雷劫，更早的进阶修为满了直接过
+function isJieBreak(g){return realmPhase(g)>=3&&(g.realm||0)>=4&&(g.realm||0)<JINGJIE.length-1}
+// 结算卡片用的属性快照（口径与顶栏一致）
+function statSnapshot(g){
+  const p=g.player;
+  return {atk:Math.round(p.atk*(1+g.buffs.atk)),hp:p.hpMax,spd:Math.round(p.spd*(1+g.buffs.spd)),rate:+(p.rate*(1+g.buffs.rate)).toFixed(1),range:Math.round(playerRange(g)),mp:p.mpMax};
+}
+// 打坐面板里按 F：往修为条注灵石
+function meditFill(g){
+  if(barFull(g)){g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1,text:'修为已满，按 B 突破',color:'#ffe9a8'});return}
+  if((g.lingshi||0)<=0){g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1,text:'没有灵石，修为涨不动',color:'#ff8888'});beep(160,0.1,'square',0.05);return}
+  const put=fillBar(g);
+  g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1,text:'注入 '+put+' 灵石 · 修为 '+barExp(g)+'/'+barCost(g),color:'#ffd76a'});
+  beep(520,0.08,'triangle',0.05);
+}
+// 打坐面板里按 B / 点按钮：先看功法，再看修为条；要渡劫的进阶转去躲雷劫
+function tryBreak(g){
+  if(!hasBreakQual(g)){g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1,text:'需先修炼当前境界功法',color:'#c8c0a8'});return false}
+  if(!barFull(g)){g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1.3,text:'修为未满（'+barExp(g)+'/'+barCost(g)+'），按 F 注入灵石',color:'#c8c0a8'});beep(160,0.1,'square',0.05);return false}
+  if(isJieBreak(g)){startJie(g);return true}
+  return breakRealm(g);
+}
+// ---- 渡劫：关掉打坐面板，回到场景里躲 5 轮天雷；敌人敌弹停手、不能出手；被劈一下扣气血上限的 1/4，劈空了算失败 ----
+const JIE_ROUNDS=5,JIE_ZAPS=[3,4,5,6,8],JIE_R=44;
+function startJie(g){
+  g.meditate=null;meditBreakBtn=null;
+  g.jie={round:0,rounds:JIE_ROUNDS,state:'intro',t:0,zaps:[],hits:0,flash:0,hpBefore:g.player.hp,cost:jieFailCost(g)};
+  g.fx.push({type:'text',x:g.player.x,y:g.player.y-40,t:1.5,text:'渡劫 · 躲开天雷',color:'#ffd76a'});
+  beep(220,0.5,'sawtooth',0.08);
+}
+// 落点限制在当前房间的可行走范围内
+function jieZapAt(g,x,y){
+  const r=g.curRoom,p=g.player;
+  const bw=r?Math.max(120,r.w-2*WALL-60):600,bh=r?Math.max(120,r.h-2*WALL-60):400;
+  const cx=r?r.x+r.w/2:p.x,cy=r?r.y+r.h/2:p.y;
+  return {x:clamp(x,cx-bw/2,cx+bw/2),y:clamp(y,cy-bh/2,cy+bh/2),r:JIE_R,pts:null};
+}
+function jieNextRound(g){
+  const j=g.jie,p=g.player;
+  j.round++;
+  if(j.round>j.rounds){jieEnd(g,true);return}
+  j.state='warn';j.t=0;j.zaps=[];
+  const n=JIE_ZAPS[Math.min(j.round-1,JIE_ZAPS.length-1)];
+  // 第一道永远落在脚下逼你动；第三轮起再往你旁边补一道，其余随机
+  j.zaps.push(jieZapAt(g,p.x,p.y));
+  if(j.round>=3)j.zaps.push(jieZapAt(g,p.x+(Math.random()<0.5?-1:1)*(90+Math.random()*40),p.y+(Math.random()-0.5)*80));
+  for(let i=j.zaps.length;i<n;i++){
+    const r=g.curRoom;
+    const x=r?r.x+WALL+50+Math.random()*(r.w-2*WALL-100):p.x+(Math.random()-0.5)*400;
+    const y=r?r.y+WALL+50+Math.random()*(r.h-2*WALL-100):p.y+(Math.random()-0.5)*300;
+    j.zaps.push(jieZapAt(g,x,y));
+  }
+}
+function jieHit(g,z){
+  const j=g.jie,p=g.player;
+  j.hits++;
+  const d=Math.max(1,Math.round(p.hpMax*0.25));
+  p.hp-=d;p.inv=Math.max(p.inv||0,0.6);
+  addShake(g,0.5);requestHitStop(g,0.08,false);
+  g.fx.push({type:'ring',x:p.x,y:p.y,r:4,max:30,color:'#ffe9a8',t:0.3});
+  g.fx.push({type:'text',x:p.x,y:p.y-26,t:1,text:'-'+d,color:'#ff5544'});
+  beep(90,0.25,'sawtooth',0.12);
+  if(p.hp<=0){p.hp=0;jieEnd(g,false)}
+}
+function jieEnd(g,ok){
+  const j=g.jie,p=g.player;if(!j)return;
+  g.jie=null;
+  if(ok){
+    p.hp=Math.max(p.hp,Math.min(p.hpMax,j.hpBefore));
+    breakRealm(g);
+    g.fx.push({type:'text',x:p.x,y:p.y-44,t:2,text:'渡劫成功',color:'#ffe9a8'});
+    beep(660,0.3,'triangle',0.1);setTimeout(()=>beep(880,0.3,'triangle',0.1),150);
+  }else{
+    const c=Math.min(j.cost,g.lingshi||0);g.lingshi-=c;
+    p.hp=Math.max(1,Math.round(j.hpBefore*0.5));p.inv=1.5;
+    g.fx.push({type:'text',x:p.x,y:p.y-44,t:2,text:'渡劫失败 · 灵石 -'+c,color:'#ff8888'});
+    beep(140,0.5,'sawtooth',0.1);
+  }
+}
+function updateJie(g,dt){
+  const j=g.jie;if(!j)return;
+  const p=g.player;
+  j.t+=dt;if(j.flash>0)j.flash-=dt;
+  if(j.state==='intro'){if(j.t>1.1){j.t=0;jieNextRound(g)}return}
+  if(j.state==='warn'){
+    if(j.t>=1.0){
+      j.state='strike';j.t=0;j.flash=0.18;beep(1200,0.08,'square',0.06);
+      let hit=false;
+      for(const z of j.zaps){
+        // 雷从画面顶端劈下来，折线固定下来免得每帧乱抖
+        const pts=[[z.x+(Math.random()-0.5)*80,g.camY-30]];const segs=7;
+        for(let i=1;i<segs;i++){const k=i/segs;pts.push([z.x+(Math.random()-0.5)*36*(1-k),g.camY-30+(z.y-g.camY+30)*k])}
+        pts.push([z.x,z.y]);z.pts=pts;
+        if(!hit&&dist(z,p)<z.r){hit=true;if(p.dashT>0)g.fx.push({type:'text',x:p.x,y:p.y-20,t:0.8,text:'闪避',color:'#9fe0ff'});else jieHit(g,z)}
+      }
+    }
+    return;
+  }
+  if(j.state==='strike'){if(j.t>0.3){j.state='gap';j.t=0}return}
+  if(j.state==='gap'){if(j.t>0.55){j.state='intro';j.t=0}return}
+}
+function drawJie(g){
+  const j=g.jie;if(!j)return;
+  ctx.fillStyle='rgba(10,6,20,'+(j.state==='intro'?0.35:0.22)+')';ctx.fillRect(0,0,VW,VH);
+  for(const z of j.zaps){
+    const sx=z.x-g.camX,sy=z.y-g.camY;
+    if(j.state==='warn'){
+      const k=clamp(j.t/1.0,0,1);
+      ctx.strokeStyle='rgba(255,70,50,'+(0.55+0.45*Math.sin(j.t*25)).toFixed(3)+')';ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(sx,sy,z.r,0,6.2832);ctx.stroke();
+      ctx.fillStyle='rgba(255,70,50,0.12)';ctx.beginPath();ctx.arc(sx,sy,z.r,0,6.2832);ctx.fill();
+      ctx.beginPath();ctx.arc(sx,sy,z.r*(1-k),0,6.2832);ctx.stroke();
+    }else if(j.state==='strike'&&z.pts){
+      const a=clamp(1-j.t/0.3,0,1);
+      ctx.save();ctx.globalAlpha=a;ctx.lineJoin='round';ctx.shadowColor='#9fc8ff';ctx.shadowBlur=18;
+      ctx.beginPath();ctx.moveTo(z.pts[0][0]-g.camX,z.pts[0][1]-g.camY);
+      for(let i=1;i<z.pts.length;i++)ctx.lineTo(z.pts[i][0]-g.camX,z.pts[i][1]-g.camY);
+      ctx.strokeStyle='#dfe8ff';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle='#ffffff';ctx.lineWidth=2;ctx.stroke();ctx.restore();
+      ctx.fillStyle='rgba(200,220,255,'+(0.5*a).toFixed(3)+')';ctx.beginPath();ctx.arc(sx,sy,z.r*0.8,0,6.2832);ctx.fill();
+    }else if(j.state==='gap'){
+      ctx.fillStyle='rgba(255,120,60,'+(0.25*clamp(1-j.t/0.55,0,1)).toFixed(3)+')';ctx.beginPath();ctx.arc(sx,sy,z.r*0.6,0,6.2832);ctx.fill();
+    }
+  }
+  if(j.flash>0){ctx.fillStyle='rgba(230,240,255,'+(0.35*clamp(j.flash/0.18,0,1)).toFixed(3)+')';ctx.fillRect(0,0,VW,VH)}
+  ctx.save();ctx.textAlign='center';ctx.font=font(14,true);ctx.lineWidth=4;ctx.strokeStyle='rgba(20,10,30,0.9)';
+  const label=j.state==='intro'?('雷劫 · 第 '+(j.round+1)+' / '+j.rounds+' 轮'+(j.round===0?' · 躲开红圈':'')):('雷劫 '+j.round+' / '+j.rounds+' 轮 · 被劈 '+j.hits+' / 4');
+  ctx.strokeText(label,VW/2,92);ctx.fillStyle=j.hits>=3?'#ff8866':'#ffe9a8';ctx.fillText(label,VW/2,92);
+  ctx.restore();
+}
+// ---- 突破结算卡片：任意键关闭，期间不推进游戏 ----
+function updateBreakCard(g,dt){
+  const c=g.breakCard;if(!c)return;
+  c.t+=dt;
+  const any=mouse.down||Object.keys(keys).some(k=>keys[k]);
+  if(!any)c.armed=true;else if(c.armed&&c.t>0.3)g.breakCard=null;
+}
+function drawBreakCard(g){
+  const c=g.breakCard;if(!c)return;
+  const a=clamp(c.t/0.25,0,1);
+  ctx.fillStyle='rgba(6,4,10,'+(0.55*a).toFixed(3)+')';ctx.fillRect(0,0,VW,VH);
+  const w=320,h=176,x=(VW-w)/2,y=(VH-h)/2-20;
+  ctx.save();ctx.globalAlpha=a;ctx.translate(0,(1-a)*-12);
+  ctx.fillStyle='rgba(22,18,30,0.97)';roundRect(x,y,w,h,10);ctx.fill();
+  ctx.strokeStyle=c.big?'#ffd76a':'#b8a070';ctx.lineWidth=1.5;roundRect(x+0.5,y+0.5,w-1,h-1,10);ctx.stroke();
+  ctx.textAlign='center';ctx.font=font(14,true);ctx.fillStyle=c.big?'#ffd76a':'#ffe9a8';
+  ctx.fillText(c.big?('破境 · 入 '+c.label):('修为精进 · '+c.label),VW/2,y+30);
+  ctx.font=font(10);
+  const rows=[['攻击','atk'],['气血上限','hp'],['身法','spd'],['射速','rate'],['射程','range'],['灵力上限','mp']];
+  rows.forEach((r,i)=>{
+    const ry=y+56+i*18,d=c.after[r[1]]-c.before[r[1]];
+    ctx.textAlign='left';ctx.fillStyle='#c8c0a8';ctx.fillText(r[0],x+40,ry);
+    ctx.textAlign='right';ctx.fillStyle='#8a7d5e';ctx.fillText(String(c.before[r[1]]),x+w/2+4,ry);
+    ctx.fillStyle='#9a8f78';ctx.fillText('→',x+w/2+22,ry);
+    ctx.fillStyle='#7fe0b0';ctx.fillText(String(c.after[r[1]])+(d>0?'  (+'+(Number.isInteger(d)?d:d.toFixed(1))+')':''),x+w-40,ry);
+  });
+  ctx.textAlign='center';ctx.font=font(8);ctx.fillStyle='rgba(200,192,168,'+(0.6+0.4*Math.sin(c.t*4)).toFixed(3)+')';
+  ctx.fillText('按任意键关闭',VW/2,y+h-12);
+  ctx.restore();
+}
 function breakRealm(g){
   const pl=g.player;
-  if(!hasBreakQual(g))return false;
-  const cost=breakCost(g);
-  if((g.lingshi||0)<cost){
-    g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.3,text:'突破需 '+cost+' 灵石，还差 '+(cost-(g.lingshi||0)),color:'#ff8888'});
-    beep(160,0.12,'square',0.05);return false;
-  }
-  g.lingshi-=cost;
+  if(!hasBreakQual(g)||!barFull(g))return false;
+  const before=statSnapshot(g);
+  g.phaseExp=0;
   const big=realmPhase(g)>=3;
   if(big){g.realm=Math.min(JINGJIE.length-1,g.realm+1);g.phase=0}
   else g.phase=realmPhase(g)+1;
@@ -4782,6 +4945,7 @@ function breakRealm(g){
   applyImprints(g); // 轮回殿烙印：到达境界时自动修成
   recalcPassives(g);
   pl.hp=Math.min(pl.hpMax,Math.round(pl.hp*hpF));
+  g.breakCard={t:0,armed:false,big,before,after:statSnapshot(g),label:realmLabel(g)};
   g.fx.push({type:'text',x:pl.x,y:pl.y-30,t:2,text:big?('破境！入 '+realmLabel(g)):('修为精进 · '+realmLabel(g)),color:'#ffd76a'});
   g.fx.push({type:'ring',x:pl.x,y:pl.y,r:5,max:big?40:22,color:'#ffd76a',dur:0.6,t:0.6});
   beep(big?660:560,0.3,'triangle',0.1);
@@ -5308,12 +5472,13 @@ function updateMeditate(g,dt){
         }
       }
     }
-    // 手动突破：按 B，需先修炼当前境界功法
+    // 手动突破：按 B（功法修成 + 修为条填满才成，要渡劫的进阶转去躲雷劫）；按 F 往修为条里注灵石
     if(keys['b']&&!g._bHeld){
       g._bHeld=true;
-      if(hasBreakQual(g)){breakRealm(g);meditBreakBtn=null}
-      else g.fx.push({type:'text',x:g.player.x,y:g.player.y-16,t:1,text:'需先修炼当前境界功法',color:'#c8c0a8'});
+      if(tryBreak(g))meditBreakBtn=null;
     }
+    if(keys['f']&&!g._fHeld){g._fHeld=true;meditFill(g)}
+    if(!keys['f'])g._fHeld=false;
     if(!keys['b'])g._bHeld=false;
     // T 与全局共用 _tHeld 做边沿检测：必须松开再按才会关闭，长按不会刚打开就误关
     if((keys['t']&&!g._tHeld)||keys['escape']){keys['t']=false;keys['escape']=false;g.meditate=null;beep(400,0.06,'triangle',0.04);return}
@@ -5567,15 +5732,20 @@ function drawMeditate(g){
   }
   // 地点提示：在非石室按 E 想参悟时，面板里给一句明确的话
   if(m.hintT>0)drawTextCenter(m.hint,py+ph-66,'#ff9a8a',9,true);
-  // 手动突破按钮：按 B 或点击（只认功法，秘术不给突破资格）
-  if(hasBreakQual(g)){
-    const bx2=VW/2-112,by2=py+ph-24;
-    ctx.fillStyle='rgba(90,60,20,0.92)';roundRect(bx2,by2,224,22,5);ctx.fill();
-    ctx.strokeStyle='#ffd76a';ctx.lineWidth=1;roundRect(bx2+0.5,by2+0.5,223,21,5);ctx.stroke();
-    ctx.font=font(9,true);ctx.fillStyle='#ffe9a8';ctx.textAlign='center';
-    ctx.fillText('按 B 突破 → '+nextRealmLabel(g)+'（'+breakCost(g)+' 灵石）',VW/2,by2+15);
+  // 修为条 + 突破按钮：先把灵石注进修为条（按 F 或点击），满了按 B 突破；要渡劫的进阶在按钮上写明
+  {
+    const bx2=VW/2-160,by2=py+ph-38,bw2=320,qual=hasBreakQual(g),full=barFull(g),cost=barCost(g),exp=barExp(g),jie=isJieBreak(g);
+    ctx.fillStyle='rgba(40,30,16,0.92)';roundRect(bx2,by2,bw2,36,5);ctx.fill();
+    ctx.strokeStyle=full&&qual?'#ffd76a':'#6a5a3a';ctx.lineWidth=1;roundRect(bx2+0.5,by2+0.5,bw2-1,35,5);ctx.stroke();
+    ctx.fillStyle='#2a2012';roundRect(bx2+10,by2+9,120,8,4);ctx.fill();
+    if(exp>0){ctx.fillStyle=full?'#ffd76a':'#c8a040';roundRect(bx2+10,by2+9,Math.max(4,120*exp/cost),8,4);ctx.fill()}
+    ctx.font=font(7.5);ctx.fillStyle='#c8c0a8';ctx.textAlign='left';
+    ctx.fillText('修为 '+exp+' / '+cost+' 灵石',bx2+138,by2+17);
+    ctx.font=font(9,true);ctx.textAlign='center';
+    ctx.fillStyle=full&&qual?'#ffe9a8':'#8a7d5e';
+    ctx.fillText(!qual?'需先修炼当前境界功法':full?('按 B '+(jie?'渡劫 → ':'突破 → ')+nextRealmLabel(g)+(jie?'（雷劫 '+JIE_ROUNDS+' 轮）':'')):'按 F 注入灵石 · 下一期 '+nextRealmLabel(g),bx2+bw2/2,by2+30);
     ctx.textAlign='left';
-    meditBreakBtn={x:bx2,y:by2,w:224,h:22};
+    meditBreakBtn={x:bx2,y:by2,w:bw2,h:36};
   }
   // 答题界面：题干自动换行，选项两列两行，支持鼠标点选
   if(m.stage==='quiz'&&m.q){
@@ -5914,9 +6084,13 @@ function updateRun(g,dt){
   // 修成介绍卡与秘术图鉴优先接管，二者都不推进战斗
   if(g.intro){updateIntro(g,dt);return}
   if(g.mbook){updateMbook(g,dt);return}
+  // 突破结算卡片：任意键关掉，期间不推进游戏
+  if(g.breakCard){updateBreakCard(g,dt);return}
   // 参悟面板打开时暂停游戏
   if(g.meditate){updateMeditate(g,dt);return}
   if(g.gfTree){updateGfTree(g,dt);return}
+  // 渡劫进行中：不能开面板、不能吃丹出手，只管躲雷
+  if(g.jie){updateJie(g,dt);keys['t']=false;keys['g']=false;keys['m']=false;keys['tab']=false;keys['r']=false}
   // 秘术图鉴：随时可翻，翻阅时暂停
   if(keys['m']&&!g._mHeld){
     g._mHeld=true;keys['m']=false;openMbook(g);
@@ -6092,7 +6266,7 @@ function updateRun(g,dt){
       }
     }
   }
-  if(mouse.down&&p.fireCd<=0&&!g.fajue&&pBuf(p,'huashui')<=0)fireSword(g);
+  if(mouse.down&&p.fireCd<=0&&!g.fajue&&!g.jie&&pBuf(p,'huashui')<=0)fireSword(g);
 
   let cur=roomAtWorld(g,p.x,p.y);
   if(cur&&cur!==g.curRoom){
@@ -6175,6 +6349,7 @@ function updateRun(g,dt){
     if(e.dead)continue;
     e.flash-=dt;e.atkFlash-=dt;
     if(e.tutDummy)continue;
+    if(g.jie)continue;
     stepEnemyRecoil(g,e,dt);
     // 状态计时：减速、定身、冻结、眩晕、诅咒、咒杀、摄魂
     if(e.st)for(const sk in e.st){if(typeof e.st[sk]==='number'&&sk.indexOf('v')<0&&e.st[sk]>0)e.st[sk]-=dt}
@@ -6464,6 +6639,7 @@ function updateRun(g,dt){
   g.bullets=g.bullets.filter(b=>b.life>0);
 
   for(const b of g.ebullets){
+    if(g.jie)continue;
     if(b.home>0&&b.spd){
       b.home-=dt;
       const pp=g.player;
@@ -9143,6 +9319,7 @@ function renderRun(g){
     ctx.globalAlpha=1;
   }
 
+  if(g.jie)drawJie(g);
   renderHUD(g);
   renderMinimap(g);
   if(g.tutorial){drawTutorialOverlay(g);return;}
@@ -9171,6 +9348,7 @@ function renderRun(g){
   if(g.gfTree)drawGfTree(g);
   if(g.mbook)drawMbook(g);
   if(g.intro)drawIntro(g);
+  if(g.breakCard)drawBreakCard(g);
   if(g.showHelp){
     ctx.fillStyle='rgba(6,4,10,0.87)';
     ctx.fillRect(0,0,VW,VH);
