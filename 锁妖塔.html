@@ -1192,7 +1192,8 @@ function serializeRun(g){
     challengeStarted:!!r.challengeStarted,wave:r.wave||0
   }));
   const enemies=g.enemies.map(e=>({...e,room:roomIdx.has(e.room)?roomIdx.get(e.room):null}));
-  return{
+  // 整份快照深拷贝：之前 player/items、pickups 等都是引用，局内捡了东西会"漏"进档案里存的旧局
+  return JSON.parse(JSON.stringify({
     v:1,mapW:CELL_W,mapH:CELL_H,week:g.week,floor:g.floor,kills:g.kills,time:g.time,camX:g.camX,camY:g.camY,
     player:{...g.player},buffs:{...g.buffs},
     enemies:enemies,bullets:g.bullets,ebullets:g.ebullets,pickups:g.pickups,chests:g.chests,
@@ -1208,7 +1209,7 @@ function serializeRun(g){
     mishuCd:JSON.parse(JSON.stringify(g.mishuCd||{})),
     lizhi:g.lizhi,lizhiActive:g.lizhiActive,bossIntro:g.bossIntro||null,
     meditate:g.meditate?JSON.parse(JSON.stringify(g.meditate)):null
-  };
+  }));
 }
 
 function deserializeRun(d){
