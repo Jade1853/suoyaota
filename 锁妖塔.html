@@ -92,7 +92,6 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;background:#0a0a12;
 <span>射程 <b id="rangeText"></b></span>
 <span>身法 <b id="spdText"></b></span>
 <span>气血 <b id="hpStatText"></b></span>
-<span>神魂 <b id="shenhunText"></b></span>
 <span style="display:none">道具 <b id="pillText"></b></span>
 <span>秘术 <b id="mishuText" class="cMishu"></b></span>
 <span id="dashText" class="cDash"></span>
@@ -165,8 +164,9 @@ const GONGFA_SUFFIX={jin:'剑诀',mu:'青木经',shui:'流水诀',huo:'炎阳诀
 function gongfaName(id){const [ji,ak]=id.split('_');return JINGJIE[+ji].name+'·'+GONGFA_ATTR.find(a=>a.key===ak).name+GONGFA_SUFFIX[ak]}
 function gongfaJingjie(id){return +id.split('_')[0]}
 function gongfaAttr(id){return id.split('_')[1]}
-// 神魂作用：仅延长参悟答题限时 +2秒/点(上限+30)，其余加速效果已按需求移除
-function meditateTimeLimit(){return 90+Math.min(meta.shenhun*2,30)}
+// 参悟答题限时：基础 30 秒 + 轮回殿「定心」每级 +2 秒（15 级封顶 = +30 秒）。
+// 2026-12-30 用户要求：去掉神魂这个设定（原神魂 +2 秒/点），答题基础时长从 90 秒缩到 30 秒，加时改到轮回殿用魂玉换
+function meditateTimeLimit(){return 30+hallLv('quiz')*2}
 // 灵石修炼消耗折扣：仅保留已修过的功法再修减20%，叠加封顶50%
 function trainCost(id){
   const ji=gongfaJingjie(id);
@@ -864,7 +864,7 @@ const hudEls={};
 function initHudDom(){
   try{
     for(const id of ['hudTop','hpFill','hpText','mpBar','mpFill','mpText','jadeText','lingshiText','wudaoText','realmText','floorText',
-      'atkText','rateText','rangeText','spdText','hpStatText','shenhunText','pillText','dashText','mishuText']){
+      'atkText','rateText','rangeText','spdText','hpStatText','pillText','dashText','mishuText']){
       hudEls[id]=document.getElementById(id);
     }
   }catch(e){}
@@ -961,7 +961,6 @@ function updateHudDom(g){
     ['spdText',Math.round(p.spd*(1+g.buffs.spd)),g.buffs.spd>0]];
   for(const [id,v,buff] of rows){hudText(id,''+v);hudColor(id,buff?'#aaffcc':'#e8e0c8')}
   hudText('hpStatText',Math.ceil(p.hp)+'/'+p.hpMax);
-  hudText('shenhunText',''+meta.shenhun);
   const selIt=(p.items&&p.items[p.selItem||0])||null;
   let itemLabel='道具栏空（滚轮切换）';
   if(selIt){
@@ -1068,8 +1067,10 @@ const HALL_TREE=[
   {id:'rate_wd',  name:'凝神',desc:'悟道 +5%/级',    pct:5,   fmt:v=>'悟道值 +'+hallR1(v)+'%', base:60,max:5, pre:{rate:3},           trunk:3,row:1},
   {id:'rate_jade',name:'聚魂',desc:'魂玉 +5%/级',      pct:5,   fmt:v=>'魂玉 +'+hallR1(v)+'%',   base:80,max:5, pre:{rate:3,rate_wd:1}, trunk:3,row:2},
   {id:'ls_drop',  name:'聚宝',desc:'灵石掉落 +6%/级',    pct:6,   fmt:v=>'灵石掉落 +'+hallR1(v)+'%',base:50,max:5, pre:{},                 trunk:4,row:0},
+  {id:'quiz',     name:'定心',desc:'答题 +2s/级',  pct:2,flat:true,fmt:v=>'答题时限 +'+Math.round(v)+'s',base:30,max:15,pre:{},               trunk:5,row:0},
 ];
-const HALL_COLORS=['#ff8080','#ffd070','#8fe0b0','#8fc8ff','#e0a0ff'];
+const HALL_COLORS=['#ff8080','#ffd070','#8fe0b0','#8fc8ff','#e0a0ff','#ffb0c8'];
+const HALL_TRUNKS=HALL_COLORS.length;
 const HALL_BY_ID={};HALL_TREE.forEach(n=>HALL_BY_ID[n.id]=n);
 function hallLv(id){return (meta.hall&&meta.hall.nodes&&typeof meta.hall.nodes[id]==='number')?meta.hall.nodes[id]:0}
 // 某一项在第 r 个境界（0=炼气 … 7=渡劫）每一级给多少；灵石类不看境界
@@ -1083,7 +1084,7 @@ function hallMul(id,r){return 1+hallLv(id)*hallVal(id,r)/100}
 function hallPrice(n){return Math.round(n.base*Math.pow(1.35,hallLv(n.id)))}
 function hallPreText(n){return Object.keys(n.pre).map(k=>HALL_BY_ID[k].name+' '+hallLv(k)+'/'+n.pre[k]).join('、')}
 function hallPreShort(n){return Object.keys(n.pre).map(k=>HALL_BY_ID[k].name+n.pre[k]).join('·')}
-function defaultMeta(){return{jade:0,wudao:0,shenhun:0,week:1,hall:{nodes:{hp:0,atk:0,spd:0,rate:0}},runs:0,gongfaProgress:{},gongfaLearned:{},mishuProgress:{},mishuLearned:{},bgm:true,story:{v:1,seen:{}},guide:{v:1,done:{},muted:false}}}
+function defaultMeta(){return{jade:0,wudao:0,week:1,hall:{nodes:{hp:0,atk:0,spd:0,rate:0}},runs:0,gongfaProgress:{},gongfaLearned:{},mishuProgress:{},mishuLearned:{},bgm:true,story:{v:1,seen:{}},guide:{v:1,done:{},muted:false}}}
 // 老存档补齐新字段：没有 story 的老档不突然弹序章；没存过 bgm 的，之前关了音效就默认静音
 function ensureMetaExtras(raw){
   const rawStory=(raw&&raw.story&&raw.story.seen&&typeof raw.story.seen==='object')?raw.story.seen:null;
@@ -1112,7 +1113,8 @@ function normMeta(raw){
   m.mishuProgress=m.mishuProgress||{};
   m.mishuLearned=m.mishuLearned||{};
   delete m.realm;delete m.phase;
-  for(const k of ['jade','wudao','shenhun','week','runs']){
+  delete m.shenhun;   // 2026-12-30 神魂设定已删除：老档的点数直接清零（用户拍板），不折算
+  for(const k of ['jade','wudao','week','runs']){
     if(typeof m[k]!=='number'||!isFinite(m[k])||m[k]<0)m[k]=defaultMeta()[k];
   }
   m.week=Math.max(1,Math.floor(m.week));
@@ -1422,7 +1424,7 @@ function renderSlots(dt){
       ctx.font=font(11,true);ctx.fillStyle=sel?'#ffefb0':'#e8e0c8';
       ctx.fillText(s.name||('存档 '+(i+1)),cardX+46,y+19);
       ctx.font=font(8);ctx.fillStyle='#a89e88';
-      ctx.fillText('第 '+(s.run?s.run.floor:1)+' 层/'+FLOORS+' · '+s.meta.week+' 周目 · 神魂 '+s.meta.shenhun+' · 完成度 '+Math.round(s.pct||0)+'%',cardX+46,y+33);
+      ctx.fillText('第 '+(s.run?s.run.floor:1)+' 层/'+FLOORS+' · '+s.meta.week+' 周目 · 完成度 '+Math.round(s.pct||0)+'%',cardX+46,y+33);
       ctx.fillStyle='#8a8496';
       ctx.fillText('总游戏时间 '+fmtDuration(s.run?(s.run.time||0):0)+(s.run?'':'（上一局已结束）')+'　上次登录 '+fmtLogin(s.savedAt),cardX+46,y+47);
       // 卡片右上角删除小按钮
@@ -4572,9 +4574,12 @@ function dropMishu(g,x,y){
   return true;
 }
 
-// 血祭坛的献祭所得：站在祭坛上每隔 2.2 秒掉一次，所以给得比宝箱散、比宝箱勤
+// 血祭坛的献祭所得：站在祭坛上每隔 2.2 秒掉一次，所以给得比宝箱散、比宝箱勤。
+// 2026-12-30 修复：原来每次必掉一颗气血丹（回 20 血），而一次献祭只扣约 20 血，等于白嫖灵石；现在丹药只有 20%，
+// 并且每座祭坛每局最多 ALTAR_MAX 次（见 applyTerrain），用完就枯竭。
+const ALTAR_MAX=5;
 function altarLoot(g,x,y){
-  g.pickups.push({type:'pill',x:x,y:y,vx:0,vy:0,t:20});
+  if(Math.random()<0.20)g.pickups.push({type:'pill',x:x,y:y,vx:0,vy:0,t:20});
   g.pickups.push({type:'lingshi',amount:randi(8,15),x:x+rand(-20,20),y:y+rand(-12,12),vx:rand(-40,40),vy:rand(-40,40),t:20});
   if(Math.random()<0.08&&JINGJIE.length)dropGongfa(g,x+rand(-12,12),y+rand(-12,12),0,0,20);
   if(Math.random()<0.10)dropMishu(g,x+rand(-12,12),y+rand(-12,12));
@@ -6219,15 +6224,14 @@ function endRun(g,win){
   // 这一局结束就把档案里的 run 删掉：死亡/飞升之后读档也回不到死前境界
   if(curSlot>=0&&profiles[curSlot])profiles[curSlot].run=null;
   if(win){
-    meta.shenhun+=5;meta.week++;
+    meta.week++;
     saveMeta();
-    winInfo={jade:g.jadeGain,wudao:g.wudaoGain,kills:g.kills,week:meta.week,shenhun:meta.shenhun};
+    winInfo={jade:g.jadeGain,wudao:g.wudaoGain,kills:g.kills,week:meta.week};
     scene='win';
     beep(880,0.4,'triangle',0.1);
   }else{
-    meta.shenhun+=1;
     saveMeta();
-    deadInfo={jade:g.jadeGain,wudao:g.wudaoGain,kills:g.kills,floor:g.floor,week:g.week,shenhun:meta.shenhun};
+    deadInfo={jade:g.jadeGain,wudao:g.wudaoGain,kills:g.kills,floor:g.floor,week:g.week};
     scene='dead';
     beep(110,0.8,'sawtooth',0.12);
   }
@@ -6250,15 +6254,20 @@ function applyTerrain(g,dt){
     if(p.hp<=0){p.hp=0;endRun(g,false)}
   }
   if(o.altar){
-    g.altarTick=(g.altarTick||0)+dt;
-    p.hp-=9*dt;
-    if(g.altarTick>2.2){
-      g.altarTick=0;
-      altarLoot(g,p.x,p.y);
-      g.fx.push({type:'text',x:p.x,y:p.y-18,t:1.2,text:'献祭得赐',color:'#ff77aa'});
-      beep(520,0.2,'triangle',0.06);
+    if((o.uses||0)>=ALTAR_MAX){   // 枯竭：不再扣血也不再给东西，踩上去提示一次
+      if(!o._dryTold){o._dryTold=true;g.fx.push({type:'text',x:p.x,y:p.y-18,t:1.4,text:'祭坛已枯竭',color:'#8a8080'})}
+    }else{
+      g.altarTick=(g.altarTick||0)+dt;
+      p.hp-=9*dt;
+      if(g.altarTick>2.2){
+        g.altarTick=0;
+        o.uses=(o.uses||0)+1;   // 记在祭坛自己身上，跟着局内存档走
+        altarLoot(g,p.x,p.y);
+        g.fx.push({type:'text',x:p.x,y:p.y-18,t:1.2,text:'献祭得赐 '+o.uses+'/'+ALTAR_MAX,color:'#ff77aa'});
+        beep(520,0.2,'triangle',0.06);
+      }
+      if(p.hp<=0){p.hp=0;endRun(g,false)}
     }
-    if(p.hp<=0){p.hp=0;endRun(g,false)}
   }
 }
 
@@ -7826,16 +7835,15 @@ function renderHall(){
   ctx.shadowColor='#c8a860';ctx.shadowBlur=10;
   drawTextCenter('轮 回 殿',32,'#f0d878',19,true);
   ctx.restore();
-  drawTextCenter('生死轮回 · 淬炼神魂 · 再战锁妖塔',52,'#908470',8);
+  drawTextCenter('生死轮回 · 魂玉淬体 · 再战锁妖塔',52,'#908470',8);
 
   const cards=[
     {label:'魂玉',val:meta.jade,c:'#ffd45a'},
     {label:'悟道值',val:meta.wudao,c:'#8fb4ff'},
-    {label:'神魂',val:meta.shenhun,c:'#c79bff'},
     {label:'轮回次数',val:meta.runs,c:'#7fe0b0'}
   ];
   const cardW=102,cardGap=6;
-  const cardX0=(VW-(cardW*4+cardGap*3))/2;
+  const cardX0=(VW-(cardW*3+cardGap*2))/2;
   cards.forEach((c,i)=>{
     const cx=cardX0+i*(cardW+cardGap);
     ctx.fillStyle='rgba(40,34,58,0.85)';
@@ -7893,13 +7901,13 @@ function renderHall(){
   rows.slice(0,3).forEach((ln,i)=>ctx.fillText(ln,bx+18,by2+14+i*12));
   ctx.textAlign='left';
 
-  // 右侧：淬体树。五列 = 五条主干，主干在下、叶子往上长；连线在节点之间，亮的表示已淬过
+  // 右侧：淬体树。六列 = 六条主干（第五列聚宝、第六列定心只有主干），主干在下、叶子往上长；连线在节点之间，亮的表示已淬过
   const shopX=180,shopW=VW-shopX-18;
   ctx.fillStyle='#8a8098';ctx.font=font(9);ctx.textAlign='center';
   ctx.fillText(hallMsgT>0?hallMsg:'以魂玉淬体，永久生效 · 叶子要主干先淬到 3 级',shopX+shopW/2,106);
   if(hallMsgT>0){ctx.fillStyle='rgba(20,18,32,0.85)';const mw=ctx.measureText(hallMsg).width+12;roundRect(shopX+shopW/2-mw/2,97,mw,13,3);ctx.fill();ctx.fillStyle=hallMsg.indexOf('不足')>=0||hallMsg.indexOf('先淬')>=0?'#e8a0a0':'#ffe9a8';ctx.fillText(hallMsg,shopX+shopW/2,106)}
   ctx.textAlign='left';
-  const colGap=6,colW=(shopW-colGap*4)/5,nodeH=30;
+  const colGap=6,colW=(shopW-colGap*(HALL_TRUNKS-1))/HALL_TRUNKS,nodeH=30;
   const rowY=[190,154,118];
   hallBtns=[];
   HALL_TREE.forEach(n=>{
@@ -7915,17 +7923,18 @@ function renderHall(){
     }
     ctx.fillStyle=sel?'rgba(90,72,40,0.6)':'rgba(30,27,42,0.85)';
     roundRect(x,y,colW,nodeH,5);ctx.fill();
-    ctx.strokeStyle=sel?'#e8c860':maxed?'#c8a860':'rgba(90,82,120,0.6)';
+    ctx.strokeStyle=sel?'#e8c860':maxed?'#c8a860':(lv>0?'rgba(200,168,96,0.7)':'rgba(90,82,120,0.6)');
     ctx.lineWidth=sel?2:1;
     roundRect(x+0.5,y+0.5,colW-1,nodeH-1,5);ctx.stroke();
     const ic=HALL_COLORS[n.trunk];
-    ctx.fillStyle=locked?'#5a5268':ic;ctx.font=font(10,true);
+    ctx.fillStyle=locked?'#5a5268':ic;ctx.font=font(9,true);
     ctx.fillText(n.name,x+7,y+13);
-    ctx.fillStyle=locked?'#6a6278':(can?ic:'#6a5c48');ctx.font=font(9);ctx.textAlign='right';
-    ctx.fillText(maxed?'圆满':('Lv'+lv+'·'+price+'玉'),x+colW-7,y+13);ctx.textAlign='left';
+    ctx.fillStyle=locked?'#6a6278':(can?ic:'#6a5c48');ctx.font=font(7);ctx.textAlign='right';
+    ctx.fillText(maxed?'圆满':(price+'玉'),x+colW-7,y+13);ctx.textAlign='left';
+    ctx.save();ctx.beginPath();ctx.rect(x,y,colW,nodeH);ctx.clip();
     ctx.fillStyle=locked?'#7a7290':'#8a8298';ctx.font=font(8);
     ctx.fillText(locked?('需 '+hallPreShort(n)):n.desc,x+7,y+25);
-    if(sel&&!locked&&!maxed){ctx.fillStyle=can?'#ffe9a8':'#c07070';ctx.font=font(8);ctx.textAlign='right';ctx.fillText(can?'E 淬炼':'魂玉不足',x+colW-7,y+25);ctx.textAlign='left'}
+    ctx.restore();
     hallBtns.push({x,y,w:colW,h:nodeH,id:n.id});
   });
 
@@ -7936,6 +7945,7 @@ function renderHall(){
     ctx.strokeStyle='rgba(200,168,96,0.4)';ctx.lineWidth=1;roundRect(shopX+0.5,dy+0.5,shopW-1,dh-1,5);ctx.stroke();
     ctx.fillStyle=HALL_COLORS[n.trunk];ctx.font=font(9,true);ctx.textAlign='left';
     ctx.fillText(n.name+' · 当前 '+lv+'/'+n.max+' 级'+(lv<n.max?(' · 下一级 '+hallPrice(n)+' 魂玉'):' · 已圆满')+' · 合计 '+n.fmt(hallVal(n.id,0)*lv)+(n.flat?'':' / 渡劫 '+n.fmt(hallVal(n.id,JINGJIE.length-1)*lv)),shopX+8,dy+12);
+    if(lv<n.max){const hc=meta.jade>=hallPrice(n);ctx.textAlign='right';ctx.fillStyle=hc?'#ffe9a8':'#c07070';ctx.font=font(9,true);ctx.fillText(hc?'E 淬炼':'魂玉不足',shopX+shopW-8,dy+15);ctx.textAlign='left'}
     ctx.fillStyle='#8a8298';ctx.font=font(8);
     if(n.flat){ctx.fillText('灵石类加成不随境界变化 · '+n.desc,shopX+8,dy+24)}
     else{
@@ -10486,12 +10496,11 @@ function renderDead(){
   ctx.fillStyle='rgba(10,5,8,0.9)';
   ctx.fillRect(0,0,VW,VH);
   drawTextCenter('道 消 身 陨',100,'#cc4444',22);
-  drawTextCenter('魂归轮回 · 神魂壮大一分',125,'#9a8a8a',9);
+  drawTextCenter('魂归轮回 · 魂玉入殿',125,'#9a8a8a',9);
   const info=deadInfo;
   if(info){
     drawTextCenter('陨落于 第'+info.week+'周目 · 第'+info.floor+'层',150,'#8a8a9a',9);
     drawTextCenter('斩妖 '+info.kills+' · 获魂玉 '+info.jade+' · 获悟道 '+info.wudao,168,'#c8c0a8',9);
-    drawTextCenter('神魂 +1 (当前 '+info.shenhun+') · 下世答题时间更长',190,'#88ccff',9);
   }
   btnMain={x:VW/2-90,y:226,w:180,h:26};
   drawButton(btnMain,'返 回 轮 回 殿');
@@ -10509,7 +10518,6 @@ function renderWin(){
   const info=winInfo;
   if(info){
     drawTextCenter('本局斩妖 '+info.kills+' · 获魂玉 '+info.jade+' · 获悟道 '+info.wudao,155,'#c8c0a8',9);
-    drawTextCenter('神魂 +5 (当前 '+info.shenhun+')',175,'#88ccff',9);
     drawTextCenter('现已进入 第 '+info.week+' 周目 · 妖物更强 · 掉落更丰',195,'#a8a890',9);
   }
   btnMain={x:VW/2-90,y:226,w:180,h:26};
