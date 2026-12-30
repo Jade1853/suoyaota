@@ -4437,6 +4437,14 @@ const ITEM_DEFS={
 const PILL_HEAL=20;
 const QINGXIN_HEAL=10;   // 清心丹回气血（非邪修时）
 const MP_PILL_PCT=0.30;  // 灵力丹：回三成上限（低境界也够再放一次法诀）
+// 栏位已满的提示：同一个掉落物 1.2 秒内只提示一次。之前站在卷轴上每帧刷一条，叠成一团红块
+function pickupFull(g,pk,x,y,text,color){
+  if(pk&&(pk.msgCd||0)>0)return false;
+  g.fx.push({type:'text',x:x,y:y,t:1,text:text,color:color});
+  beep(160,0.1,'square',0.05);
+  if(pk)pk.msgCd=1.2;
+  return false;
+}
 function addItem(g,type){
   const def=ITEM_DEFS[type];if(!def)return false;
   const it=g.player.items;
@@ -4463,9 +4471,7 @@ function applyPickup(g,pk){
   }
   if(pk.type==='gongfa'){
     if(g.gongfaInv.length>=3){
-      g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1,text:'识海已满，无法携带更多功法',color:'#ff8888'});
-      beep(160,0.1,'square',0.05);
-      return false;
+      return pickupFull(g,pk,pl.x,pl.y-16,'识海已满，无法携带更多功法','#ff8888');
     }
     g.gongfaInv.push(pk.gfid);
     g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.2,text:'拾得《'+gongfaName(pk.gfid)+'》',color:'#c79bff'});
@@ -4476,9 +4482,7 @@ function applyPickup(g,pk){
   if(pk.type==='mishu'){
     if(!g.mishuInv)g.mishuInv=[];
     if(g.mishuInv.length>=3){
-      g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1,text:'识海已满，无法携带更多秘术',color:'#ff8888'});
-      beep(160,0.1,'square',0.05);
-      return false;
+      return pickupFull(g,pk,pl.x,pl.y-16,'识海已满，无法携带更多秘术','#ff8888');
     }
     if(g.mishuInv.indexOf(pk.mid)>=0)return false;
     g.mishuInv.push(pk.mid);
@@ -4492,9 +4496,7 @@ function applyPickup(g,pk){
   if(pk.type==='fulu'){
     const f={type:'fulu',mid:pk.mid,r:pk.r||2,count:pk.count||3};
     if(!addFulu(g,f)){
-      g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.1,text:'道具栏已满，此符无处安放',color:'#ffbb88'});
-      beep(160,0.1,'square',0.05);
-      return false;
+      return pickupFull(g,pk,pl.x,pl.y-16,'道具栏已满，此符无处安放','#ffbb88');
     }
     g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1.4,text:'拾得'+fuluName(f),color:realmColor(f.r||2)});
     sndPick();
@@ -4504,9 +4506,7 @@ function applyPickup(g,pk){
   if(pk.type==='qingxin'||pk.type==='pill'||pk.type==='lingdan'){
     const def=ITEM_DEFS[pk.type];
     if(!addItem(g,pk.type)){
-      g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1,text:def.name+'栏位已满',color:'#ffbb88'});
-      beep(160,0.1,'square',0.05);
-      return false;
+      return pickupFull(g,pk,pl.x,pl.y-16,def.name+'栏位已满','#ffbb88');
     }
     g.fx.push({type:'text',x:pl.x,y:pl.y-16,t:1,text:'拾得'+def.name,color:def.color});
     sndPick();
@@ -6550,7 +6550,7 @@ function updateRun(g,dt){
   }
 
   for(const pk of g.pickups){
-    pk.t-=dt;
+    pk.t-=dt;if(pk.msgCd>0)pk.msgCd-=dt;
     if(pk.vx||pk.vy){
       pk.x+=pk.vx*dt;pk.y+=pk.vy*dt;
       pk.vx*=0.9;pk.vy*=0.9;
