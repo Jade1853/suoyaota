@@ -7293,6 +7293,10 @@ function frame(t){
   }catch(e){
     try{
       const msg=(e&&e.message)?e.message:String(e);
+      try{window.__lastErr=(e&&e.stack)||String(e)}catch(_){}
+      // 出错位置：取调用栈里第一个属于本文件的帧，方便截图反馈时定位
+      let where='';
+      try{const st=String(e&&e.stack||'').split('\n');const fr=st.find(l=>l.indexOf('at ')===0);if(fr){const q=fr.match(/at\s+(?:([^\s(]+)\s+\()?[^:]*:(\d+):\d+/);if(q)where=' @ '+(q[1]||'?')+' 第'+q[2]+'行'}}catch(_){}
       ctx.setTransform(SCALE,0,0,SCALE,0,0);
       ctx.imageSmoothingEnabled=false;
       ctx.fillStyle='#0a0a12';
@@ -7300,9 +7304,10 @@ function frame(t){
       ctx.fillStyle='#ff6665';
       ctx.font=font(10);
       ctx.fillText('运行出错: '+msg.slice(0,52),12,60);
+      if(where){ctx.fillStyle='#c8a0a0';ctx.fillText(where.slice(0,70),12,72)}
       ctx.fillStyle='#a8a8b8';
       ctx.font=font(8);
-      ctx.fillText('请截图反馈 · 游戏会继续尝试运行',12,76);
+      ctx.fillText('请截图反馈 · 游戏会继续尝试运行',12,where?86:76);
       lastT=t;
     }catch(e2){}
   }
