@@ -1061,7 +1061,7 @@ const HALL_TREE=[
   {id:'atk_boss', name:'破势',desc:'对妖王 +4%/级',    pct:4,   fmt:v=>'对妖王 +'+hallR1(v)+'%', base:60,max:5, pre:{atk:3},            trunk:1,row:1},
   {id:'atk_lingshi',name:'蓄灵',desc:'开局 +30 灵石',pct:30,flat:true,fmt:v=>'开局灵石 +'+Math.round(v),base:80,max:5,pre:{atk:3,atk_boss:1},trunk:1,row:2},
   {id:'spd',      name:'身法',desc:'移速 +1.5%/级',      pct:1.5, fmt:v=>'移速 +'+hallR1(v)+'%',   base:35,max:10,pre:{},                 trunk:2,row:0},
-  {id:'spd_dash', name:'轻身',desc:'瞬身冷却 -0.15s',pct:0.15,fmt:v=>'瞬身冷却 -'+hallR2(v)+'s',base:60,max:5, pre:{spd:3},            trunk:2,row:1},
+  {id:'spd_dash', name:'轻身',desc:'瞬身 -0.15s',pct:0.15,fmt:v=>'瞬身冷却 -'+hallR2(v)+'s',base:60,max:5, pre:{spd:3},            trunk:2,row:1},
   {id:'spd_chest',name:'寻宝',desc:'箱子 +20%',pct:20,flat:true,fmt:v=>'箱子灵石 +'+hallR1(v)+'%',base:80,max:5,pre:{spd:3,spd_dash:1},trunk:2,row:2},
   {id:'mp',       name:'灵力',desc:'上限 +4%/级',    pct:4,   fmt:v=>'灵力上限 +'+hallR1(v)+'%',base:45,max:10,pre:{},                 trunk:3,row:0},
   {id:'rate',     name:'疾发',desc:'射速 +2.5%/级',    pct:2.5, fmt:v=>'射速 +'+hallR1(v)+'%',   base:45,max:10,pre:{mp:3},             trunk:3,row:1},
@@ -1085,7 +1085,10 @@ function hallVal(id,r){
 function hallMul(id,r){return 1+hallLv(id)*hallVal(id,r)/100}
 function hallPrice(n){return Math.round(n.base*Math.pow(1.35,hallLv(n.id)))}
 function hallPreText(n){return Object.keys(n.pre).map(k=>HALL_BY_ID[k].name+' '+hallLv(k)+'/'+n.pre[k]).join('、')}
-function hallPreShort(n){return Object.keys(n.pre).map(k=>HALL_BY_ID[k].name+n.pre[k]).join('·')}
+// 卡片上只写最后一个（最靠下的）前置，前面的链由那张卡自己标；完整链用 hallPreText
+function hallPreShort(n){const ks=Object.keys(n.pre);if(!ks.length)return'';const k=ks[ks.length-1];return HALL_BY_ID[k].name+n.pre[k]}
+// 卡片第二行：先去掉「/级」（底部说明框已按级列出），放不下就缩一号字，再放不下就截断加省略号
+function hallFitText(txt,maxW){let t=String(txt).replace('/级','');ctx.font=font(8);if(ctx.measureText(t).width>maxW)ctx.font=font(7);let full=t;while(ctx.measureText(t).width>maxW&&t.length>1)t=t.slice(0,-1);return t===full?t:(t.replace(/[\s+\-·%,.]+$/,'')+'…')}
 function defaultMeta(){return{jade:0,wudao:0,week:1,hall:{nodes:{hp:0,atk:0,spd:0,rate:0}},runs:0,gongfaProgress:{},gongfaLearned:{},mishuProgress:{},mishuLearned:{},bgm:true,story:{v:1,seen:{}},guide:{v:1,done:{},muted:false}}}
 // 老存档补齐新字段：没有 story 的老档不突然弹序章；没存过 bgm 的，之前关了音效就默认静音
 function ensureMetaExtras(raw){
@@ -7939,8 +7942,8 @@ function renderHall(){
     ctx.fillStyle=locked?'#6a6278':(can?ic:'#6a5c48');ctx.font=font(7);ctx.textAlign='right';
     ctx.fillText(maxed?'圆满':(price+'玉'),x+colW-7,y+13);ctx.textAlign='left';
     ctx.save();ctx.beginPath();ctx.rect(x,y,colW,nodeH);ctx.clip();
-    ctx.fillStyle=locked?'#7a7290':'#8a8298';ctx.font=font(8);
-    ctx.fillText(locked?('需 '+hallPreShort(n)):n.desc,x+7,y+25);
+    ctx.fillStyle=locked?'#7a7290':'#8a8298';
+    ctx.fillText(hallFitText(locked?('需 '+hallPreShort(n)):n.desc,colW-14),x+7,y+25);
     ctx.restore();
     hallBtns.push({x,y,w:colW,h:nodeH,id:n.id});
   });
