@@ -149,7 +149,7 @@ function nextRealmLabel(g){
 }
 // 灵力：基础 60，随境界（含小期）等比增长，和攻击气血同一个节奏
 const BASE_MP=60;
-function mpMaxOf(g){return Math.round(BASE_MP*Math.pow(1.2,realmStep(g)))}
+function mpMaxOf(g){return Math.round(BASE_MP*Math.pow(1.2,realmStep(g))*hallMul('mp',(g&&typeof g.realm==='number')?g.realm:0))} // 轮回殿·灵力：上限按境界分档加成
 // 功法属性：金木水火土邪
 const GONGFA_ATTR=[
   {key:'jin',name:'金',color:'#ffd76a',desc:'攻击力与法球射程提升'},
@@ -1063,11 +1063,13 @@ const HALL_TREE=[
   {id:'spd',      name:'身法',desc:'移速 +1.5%/级',      pct:1.5, fmt:v=>'移速 +'+hallR1(v)+'%',   base:35,max:10,pre:{},                 trunk:2,row:0},
   {id:'spd_dash', name:'轻身',desc:'瞬身冷却 -0.15s',pct:0.15,fmt:v=>'瞬身冷却 -'+hallR2(v)+'s',base:60,max:5, pre:{spd:3},            trunk:2,row:1},
   {id:'spd_chest',name:'寻宝',desc:'箱子 +20%',pct:20,flat:true,fmt:v=>'箱子灵石 +'+hallR1(v)+'%',base:80,max:5,pre:{spd:3,spd_dash:1},trunk:2,row:2},
-  {id:'rate',     name:'灵力',desc:'射速 +2.5%/级',    pct:2.5, fmt:v=>'射速 +'+hallR1(v)+'%',   base:45,max:10,pre:{},                 trunk:3,row:0},
-  {id:'rate_wd',  name:'凝神',desc:'悟道 +5%/级',    pct:5,   fmt:v=>'悟道值 +'+hallR1(v)+'%', base:60,max:5, pre:{rate:3},           trunk:3,row:1},
-  {id:'rate_jade',name:'聚魂',desc:'魂玉 +5%/级',      pct:5,   fmt:v=>'魂玉 +'+hallR1(v)+'%',   base:80,max:5, pre:{rate:3,rate_wd:1}, trunk:3,row:2},
+  {id:'mp',       name:'灵力',desc:'上限 +4%/级',    pct:4,   fmt:v=>'灵力上限 +'+hallR1(v)+'%',base:45,max:10,pre:{},                 trunk:3,row:0},
+  {id:'rate',     name:'疾发',desc:'射速 +2.5%/级',    pct:2.5, fmt:v=>'射速 +'+hallR1(v)+'%',   base:45,max:10,pre:{mp:3},             trunk:3,row:1},
+  {id:'mp_regen', name:'回灵',desc:'回灵 +10%/级',     pct:10,flat:true,fmt:v=>'脱战回灵 +'+Math.round(v)+'%',base:60,max:5,pre:{mp:3,rate:1},trunk:3,row:2},
   {id:'ls_drop',  name:'聚宝',desc:'灵石掉落 +6%/级',    pct:6,   fmt:v=>'灵石掉落 +'+hallR1(v)+'%',base:50,max:5, pre:{},                 trunk:4,row:0},
   {id:'quiz',     name:'定心',desc:'答题 +2s/级',  pct:2,flat:true,fmt:v=>'答题时限 +'+Math.round(v)+'s',base:30,max:15,pre:{},               trunk:5,row:0},
+  {id:'rate_wd',  name:'凝神',desc:'悟道 +5%/级',    pct:5,   fmt:v=>'悟道值 +'+hallR1(v)+'%', base:60,max:5, pre:{quiz:3},          trunk:5,row:1},
+  {id:'rate_jade',name:'聚魂',desc:'魂玉 +5%/级',      pct:5,   fmt:v=>'魂玉 +'+hallR1(v)+'%',   base:80,max:5, pre:{quiz:3,rate_wd:1},trunk:5,row:2},
 ];
 const HALL_COLORS=['#ff8080','#ffd070','#8fe0b0','#8fc8ff','#e0a0ff','#ffb0c8'];
 const HALL_TRUNKS=HALL_COLORS.length;
@@ -6335,7 +6337,7 @@ function updateRun(g,dt){
   if(inBattle(g))g.calmT=0;
   else g.calmT=(g.calmT||0)+dt;
   if(g.calmT>1&&p.mp<p.mpMax){
-    p.mp=Math.min(p.mpMax,p.mp+ (p.mpMax*0.14+6)*dt);
+    p.mp=Math.min(p.mpMax,p.mp+ (p.mpMax*0.14+6)*hallMul('mp_regen',g.realm)*dt); // 轮回殿·回灵
   }
   // 枯竭阈值带滞回：跌到 15% 以下开始失效，回到 25% 才恢复，免得在边界上反复横跳削血
   const mpLowNow=p.mpLow ? (p.mp<p.mpMax*0.25) : (p.mp<=p.mpMax*0.15);
@@ -7944,10 +7946,10 @@ function renderHall(){
     ctx.fillStyle='rgba(30,27,42,0.85)';roundRect(shopX,dy,shopW,dh,5);ctx.fill();
     ctx.strokeStyle='rgba(200,168,96,0.4)';ctx.lineWidth=1;roundRect(shopX+0.5,dy+0.5,shopW-1,dh-1,5);ctx.stroke();
     ctx.fillStyle=HALL_COLORS[n.trunk];ctx.font=font(9,true);ctx.textAlign='left';
-    ctx.fillText(n.name+' · 当前 '+lv+'/'+n.max+' 级'+(lv<n.max?(' · 下一级 '+hallPrice(n)+' 魂玉'):' · 已圆满')+' · 合计 '+n.fmt(hallVal(n.id,0)*lv)+(n.flat?'':' / 渡劫 '+n.fmt(hallVal(n.id,JINGJIE.length-1)*lv)),shopX+8,dy+12);
+    ctx.fillText(n.name+' · 当前 '+lv+'/'+n.max+' 级'+(lv<n.max?(' · 下一级 '+hallPrice(n)+' 魂玉'):' · 已圆满')+' · 合计 '+n.fmt(hallVal(n.id,0)*lv),shopX+8,dy+12);
     if(lv<n.max){const hc=meta.jade>=hallPrice(n);ctx.textAlign='right';ctx.fillStyle=hc?'#ffe9a8':'#c07070';ctx.font=font(9,true);ctx.fillText(hc?'E 淬炼':'魂玉不足',shopX+shopW-8,dy+15);ctx.textAlign='left'}
     ctx.fillStyle='#8a8298';ctx.font=font(8);
-    if(n.flat){ctx.fillText('灵石类加成不随境界变化 · '+n.desc,shopX+8,dy+24)}
+    if(n.flat){ctx.fillText('每级数值固定，不随境界递减 · '+n.desc,shopX+8,dy+24)}
     else{
       const rl=a=>'每一级：'+a.map(r=>JINGJIE[r].name+' '+n.fmt(hallVal(n.id,r))).join(' · ');
       ctx.fillText(rl([0,1,2,3]),shopX+8,dy+23);
